@@ -3,6 +3,7 @@ import { updateAccount, archiveAccount } from "@/lib/accounts";
 import { parseUpdateAccountBody } from "@/lib/account-validation";
 import { withApiHandler } from "@/lib/api/handler";
 import { err } from "@/lib/api/errors";
+import { InvalidFieldError } from "@/lib/db-errors";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -24,10 +25,16 @@ export const PATCH = withApiHandler<RouteParams>(
     }
 
     const { id } = await routeContext.params;
-    const account = await updateAccount(session.user.id, id, parsed.value);
-    if (!account) return err("NOT_FOUND", "Account not found.", 404);
-
-    return NextResponse.json({ ok: true, data: { account } });
+    try {
+      const account = await updateAccount(session.user.id, id, parsed.value);
+      if (!account) return err("NOT_FOUND", "Account not found.", 404);
+      return NextResponse.json({ ok: true, data: { account } });
+    } catch (e) {
+      if (e instanceof InvalidFieldError) {
+        return err("VALIDATION_FAILED", e.message, 400, { fieldErrors: { [e.field]: e.message } });
+      }
+      throw e;
+    }
   },
 );
 

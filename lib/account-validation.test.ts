@@ -4,6 +4,7 @@ import {
   validateInstitution,
   validateBalance,
   validateAccountType,
+  validateAppreciationRatePct,
   parseCreateAccountBody,
   parseUpdateAccountBody,
   parseReorderAccountsBody,
@@ -234,5 +235,109 @@ describe("parseReorderAccountsBody", () => {
 
   it("rejects a non-object body", () => {
     expect(parseReorderAccountsBody(null).ok).toBe(false);
+  });
+});
+
+describe("validateAppreciationRatePct", () => {
+  it("accepts ordinary and negative rates", () => {
+    expect(validateAppreciationRatePct(3)).toBeNull();
+    expect(validateAppreciationRatePct(-1.5)).toBeNull();
+    expect(validateAppreciationRatePct(0)).toBeNull();
+  });
+
+  it("accepts both ends of the range", () => {
+    expect(validateAppreciationRatePct(-10)).toBeNull();
+    expect(validateAppreciationRatePct(20)).toBeNull();
+  });
+
+  // An annual rate outside -10..20 is a typo, not a forecast.
+  it("rejects a rate outside -10 to 20", () => {
+    expect(validateAppreciationRatePct(25)?.field).toBe("appreciationRatePct");
+    expect(validateAppreciationRatePct(20.01)?.field).toBe("appreciationRatePct");
+    expect(validateAppreciationRatePct(-10.01)?.field).toBe("appreciationRatePct");
+  });
+
+  it("rejects a non-number", () => {
+    expect(validateAppreciationRatePct("3")?.field).toBe("appreciationRatePct");
+    expect(validateAppreciationRatePct(NaN)?.field).toBe("appreciationRatePct");
+    expect(validateAppreciationRatePct(Infinity)?.field).toBe("appreciationRatePct");
+    expect(validateAppreciationRatePct(undefined)?.field).toBe("appreciationRatePct");
+  });
+});
+
+describe("appreciation rate in the account body parsers", () => {
+  it("create keeps a rate on a property and rounds it to hundredths", () => {
+    const r = parseCreateAccountBody({
+      name: "Rental duplex",
+      type: "property",
+      balance: 300000,
+      appreciationRatePct: 3.255,
+    });
+    expect(r.ok && r.value.appreciationRatePct).toBe(3.26);
+  });
+
+  it("create treats an absent or null rate as not set", () => {
+    const absent = parseCreateAccountBody({ name: "Rental duplex", type: "property", balance: 1 });
+    expect(absent.ok && absent.value.appreciationRatePct).toBeUndefined();
+    const explicit = parseCreateAccountBody({
+      name: "Rental duplex",
+      type: "property",
+      balance: 1,
+      appreciationRatePct: null,
+    });
+    expect(explicit.ok && explicit.value.appreciationRatePct).toBeNull();
+  });
+
+  it("create rejects a rate on any account that is not a property", () => {
+    const r = parseCreateAccountBody({
+      name: "Brokerage",
+      type: "brokerage",
+      balance: 1,
+      appreciationRatePct: 4,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.fieldErrors.appreciationRatePct).toBeTruthy();
+  });
+
+  it("create rejects an out-of-range or non-numeric rate", () => {
+    for (const bad of [25, "3"]) {
+      const r = parseCreateAccountBody({
+        name: "Rental duplex",
+        type: "property",
+        balance: 1,
+        appreciationRatePct: bad,
+      });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.fieldErrors.appreciationRatePct).toBeTruthy();
+    }
+  });
+
+  // The parser can't see the stored type, so a rate-only patch passes here and
+  // updateAccount checks it against the row (see id.test.ts).
+  it("update accepts a rate-only patch", () => {
+    const r = parseUpdateAccountBody({ appreciationRatePct: 4 });
+    expect(r.ok && r.value).toEqual({ appreciationRatePct: 4 });
+  });
+
+  it("update accepts a rate alongside a property type", () => {
+    const r = parseUpdateAccountBody({ type: "property", appreciationRatePct: -1.5 });
+    expect(r.ok && r.value).toEqual({ type: "property", appreciationRatePct: -1.5 });
+  });
+
+  it("update rejects a rate alongside a non-property type", () => {
+    const r = parseUpdateAccountBody({ type: "brokerage", appreciationRatePct: 4 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.fieldErrors.appreciationRatePct).toBeTruthy();
+  });
+
+  it("update lets a rate be cleared with null, even on a non-property type", () => {
+    const r = parseUpdateAccountBody({ type: "brokerage", appreciationRatePct: null });
+    expect(r.ok && r.value).toEqual({ type: "brokerage", appreciationRatePct: null });
+  });
+
+  it("update rejects an out-of-range rate", () => {
+    const r = parseUpdateAccountBody({ appreciationRatePct: 25 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.fieldErrors.appreciationRatePct).toBeTruthy();
   });
 });

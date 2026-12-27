@@ -140,6 +140,11 @@ export interface Account {
   // Left out of every net-worth figure — the cards, the bucket totals, and the
   // chart's whole history — while staying listed in its bucket.
   hiddenFromNetWorth: boolean;
+  // Percent per year as typed (3 means 3%), nominal, for a `property` account
+  // only; null everywhere else and for a property whose owner hasn't set one.
+  // Null means "not set", which the net worth projection holds flat in real
+  // terms.
+  appreciationRatePct: number | null;
   createdAt: string;    // ISO
   updatedAt: string;    // ISO
 }
@@ -165,6 +170,9 @@ export interface AccountInput {
   type: AccountType;
   institution: string | null;
   balance: number;
+  // Property accounts only. Omitted and null both mean "not set" on create; on
+  // PATCH, null clears a stored rate.
+  appreciationRatePct?: number | null;
 }
 
 // PATCH allows any subset of the create fields (but never an empty patch).

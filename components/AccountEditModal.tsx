@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Account, AccountInput, AccountType } from "@/lib/types";
 import { useFocusTrap } from "@/lib/use-focus-trap";
+import { validateAppreciationRatePct } from "@/lib/account-validation";
 import {
   BUCKET_ORDER,
   ACCOUNT_TYPES_BY_BUCKET,
@@ -24,6 +25,9 @@ export default function AccountEditModal({ account, onSave, onClose }: Props) {
   const [type, setType] = useState<AccountType>(account?.type ?? DEFAULT_TYPE);
   const [institution, setInstitution] = useState(account?.institution ?? "");
   const [balance, setBalance] = useState(account ? String(account.balance) : "");
+  const [appreciationRate, setAppreciationRate] = useState(
+    account?.appreciationRatePct != null ? String(account.appreciationRatePct) : "",
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const nameInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -68,6 +72,16 @@ export default function AccountEditModal({ account, onSave, onClose }: Props) {
       fieldErrors.balance = "Enter a valid amount.";
     }
 
+    // A blank rate is "not set", sent as null so editing it away clears a
+    // stored one. Only a property carries a rate at all.
+    const isProperty = type === "property";
+    const rateText = appreciationRate.trim();
+    const parsedRate = rateText === "" ? null : Number(rateText);
+    if (isProperty && parsedRate !== null) {
+      const rateError = validateAppreciationRatePct(parsedRate);
+      if (rateError) fieldErrors.appreciationRatePct = rateError.message;
+    }
+
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       return;
@@ -78,6 +92,7 @@ export default function AccountEditModal({ account, onSave, onClose }: Props) {
       type,
       institution: institution.trim() === "" ? null : institution.trim(),
       balance: parsedBalance,
+      ...(isProperty ? { appreciationRatePct: parsedRate } : {}),
     });
   }
 
@@ -192,6 +207,36 @@ export default function AccountEditModal({ account, onSave, onClose }: Props) {
             </div>
             {errors.balance && <p className="text-xs text-danger-muted mt-1.5">{errors.balance}</p>}
           </div>
+
+          {type === "property" && (
+            <div>
+              <label htmlFor="account-appreciation-rate" className="block text-sm font-medium text-fg-secondary mb-1">
+                Appreciation rate (%/yr)
+              </label>
+              <input
+                id="account-appreciation-rate"
+                type="number"
+                step="0.01"
+                placeholder="e.g. 3"
+                value={appreciationRate}
+                onChange={(e) => {
+                  setAppreciationRate(e.target.value);
+                  setErrors((prev) => ({ ...prev, appreciationRatePct: "" }));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSave();
+                }}
+                aria-describedby="account-appreciation-rate-hint"
+                className="w-full border border-line rounded-lg px-3 py-2.5 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent-ring"
+              />
+              <p id="account-appreciation-rate-hint" className="text-xs text-fg-muted mt-1.5">
+                Nominal, before inflation. Leave blank to hold its value in today&apos;s dollars.
+              </p>
+              {errors.appreciationRatePct && (
+                <p className="text-xs text-danger-muted mt-1.5">{errors.appreciationRatePct}</p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="px-6 pb-6 flex gap-3">

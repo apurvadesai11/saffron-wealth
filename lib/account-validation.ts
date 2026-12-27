@@ -4,6 +4,7 @@
 
 import type { AccountInput, AccountPatch, AccountType } from "./types";
 import { isValidAccountType } from "./account-utils";
+import { roundToHundredths } from "./financial-profile-validation";
 
 export interface FieldError {
   field: string;
@@ -49,10 +50,32 @@ export function validateBalance(raw: unknown): FieldError | null {
   return null;
 }
 
+// An annual appreciation rate outside this band is a typo (3000 for 3.00, or a
+// sign slip), not a forecast, so it is refused rather than projected.
+export const APPRECIATION_RATE_MIN_PCT = -10;
+export const APPRECIATION_RATE_MAX_PCT = 20;
+
+export function validateAppreciationRatePct(raw: unknown): FieldError | null {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
+    return { field: "appreciationRatePct", message: "Enter a valid rate." };
+  }
+  // Rounded first, so the bound applies to the value that will be stored.
+  const rounded = roundToHundredths(raw);
+  if (rounded < APPRECIATION_RATE_MIN_PCT || rounded > APPRECIATION_RATE_MAX_PCT) {
+    return {
+      field: "appreciationRatePct",
+      message: `Enter a rate between ${APPRECIATION_RATE_MIN_PCT} and ${APPRECIATION_RATE_MAX_PCT}.`,
+    };
+  }
+  return null;
+}
+
 export function validateAccountType(raw: unknown): FieldError | null {
   if (!isValidAccountType(raw)) return { field: "type", message: "Choose an account type." };
   return null;
 }
+
+export const APPRECIATION_RATE_PROPERTY_ONLY = "An appreciation rate applies to property accounts only.";
 
 export type ParseResult<T> =
   | { ok: true; value: T }
@@ -78,6 +101,31 @@ function readInstitution(
   return trimmed.length === 0 ? null : trimmed;
 }
 
+// Reads an optional appreciation rate: undefined when absent, null when
+// explicitly cleared, otherwise the validated rate rounded to hundredths. A
+// rate belongs to a property only, so a number alongside any other KNOWN type
+// is an error; `type` is undefined when the caller can't see it (a PATCH that
+// doesn't change the type), and updateAccount checks that case against the
+// stored row. Null is always allowed: clearing a rate is never wrong.
+function readAppreciationRate(
+  b: Record<string, unknown>,
+  fieldErrors: Record<string, string>,
+  type: AccountType | undefined,
+): number | null | undefined {
+  if (b.appreciationRatePct === undefined) return undefined;
+  if (b.appreciationRatePct === null) return null;
+  const err = validateAppreciationRatePct(b.appreciationRatePct);
+  if (err) {
+    fieldErrors.appreciationRatePct = err.message;
+    return undefined;
+  }
+  if (type !== undefined && type !== "property") {
+    fieldErrors.appreciationRatePct = APPRECIATION_RATE_PROPERTY_ONLY;
+    return undefined;
+  }
+  return roundToHundredths(b.appreciationRatePct as number);
+}
+
 export function parseCreateAccountBody(body: unknown): ParseResult<AccountInput> {
   if (typeof body !== "object" || body === null) {
     return { ok: false, fieldErrors: {} };
@@ -96,6 +144,10 @@ export function parseCreateAccountBody(body: unknown): ParseResult<AccountInput>
 
   const institution = readInstitution(b, fieldErrors);
 
+  // Only checked once the type is known to be valid, so a bad type doesn't
+  // also read as "not a property".
+  const appreciationRatePct = readAppreciationRate(b, fieldErrors, typeErr ? undefined : (b.type as AccountType));
+
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
 
   return {
@@ -105,6 +157,7 @@ export function parseCreateAccountBody(body: unknown): ParseResult<AccountInput>
       type: b.type as AccountType,
       institution,
       balance: b.balance as number,
+      ...(appreciationRatePct !== undefined ? { appreciationRatePct } : {}),
     },
   };
 }
@@ -160,6 +213,10 @@ export function parseUpdateAccountBody(body: unknown): ParseResult<AccountPatch>
   }
   if ("institution" in b) {
     value.institution = readInstitution(b, fieldErrors);
+  }
+  if ("appreciationRatePct" in b) {
+    const rate = readAppreciationRate(b, fieldErrors, value.type);
+    if (rate !== undefined) value.appreciationRatePct = rate;
   }
   // Restore-only: archivedAt may be PATCHed to exactly `null` (clear it) and
   // nothing else — there is no PATCH-based way to set it, so any other

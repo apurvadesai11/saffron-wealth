@@ -142,6 +142,145 @@ describe("PATCH /api/accounts/[id]", () => {
     expect((await res.json()).data.account.type).toBe("credit_card");
   });
 
+  it("setting the rate on a property returns it and writes no balance event", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const account = await prisma.account.create({
+      data: { userId: user.id, name: "Rental duplex", type: "property", balance: 300000 },
+    });
+    await prisma.accountBalanceEvent.create({
+      data: { userId: user.id, accountId: account.id, balance: 300000 },
+    });
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({ method: "PATCH", csrfToken: "csrf", body: { appreciationRatePct: 3 } });
+    const res = await PATCH(req, params(account.id));
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.account.appreciationRatePct).toBe(3);
+
+    const events = await prisma.accountBalanceEvent.findMany({ where: { accountId: account.id } });
+    expect(events).toHaveLength(1);
+  });
+
+  it("changing the rate again, and clearing it, writes no balance event either", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const account = await prisma.account.create({
+      data: {
+        userId: user.id,
+        name: "Rental duplex",
+        type: "property",
+        balance: 300000,
+        appreciationRatePct: 3,
+      },
+    });
+    await prisma.accountBalanceEvent.create({
+      data: { userId: user.id, accountId: account.id, balance: 300000 },
+    });
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const changed = await PATCH(
+      makeRequest({ method: "PATCH", csrfToken: "csrf", body: { appreciationRatePct: -1.5 } }),
+      params(account.id),
+    );
+    expect((await changed.json()).data.account.appreciationRatePct).toBe(-1.5);
+    const cleared = await PATCH(
+      makeRequest({ method: "PATCH", csrfToken: "csrf", body: { appreciationRatePct: null } }),
+      params(account.id),
+    );
+    expect((await cleared.json()).data.account.appreciationRatePct).toBeNull();
+
+    const events = await prisma.accountBalanceEvent.findMany({ where: { accountId: account.id } });
+    expect(events).toHaveLength(1);
+  });
+
+  it("changing a property to a brokerage clears its rate in the same update", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const account = await prisma.account.create({
+      data: {
+        userId: user.id,
+        name: "Rental duplex",
+        type: "property",
+        balance: 300000,
+        appreciationRatePct: 4,
+      },
+    });
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({ method: "PATCH", csrfToken: "csrf", body: { type: "brokerage" } });
+    const res = await PATCH(req, params(account.id));
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.account.appreciationRatePct).toBeNull();
+    const row = await prisma.account.findUniqueOrThrow({ where: { id: account.id } });
+    expect(row.appreciationRatePct).toBeNull();
+  });
+
+  it("rejects a rate-only patch on an account that is not a property", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const account = await prisma.account.create({
+      data: { userId: user.id, name: "Brokerage", type: "brokerage", balance: 1000 },
+    });
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({ method: "PATCH", csrfToken: "csrf", body: { appreciationRatePct: 4 } });
+    const res = await PATCH(req, params(account.id));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe("VALIDATION_FAILED");
+    expect(body.error.fieldErrors).toHaveProperty("appreciationRatePct");
+    const row = await prisma.account.findUniqueOrThrow({ where: { id: account.id } });
+    expect(row.appreciationRatePct).toBeNull();
+  });
+
+  it("changing a brokerage to a property while setting a rate is allowed", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const account = await prisma.account.create({
+      data: { userId: user.id, name: "Was brokerage", type: "brokerage", balance: 1000 },
+    });
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({
+      method: "PATCH",
+      csrfToken: "csrf",
+      body: { type: "property", appreciationRatePct: 3.5 },
+    });
+    const res = await PATCH(req, params(account.id));
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.account.appreciationRatePct).toBe(3.5);
+  });
+
+  it("returns 404 for another user's property and leaves its rate alone", async () => {
+    const me = await seedUser();
+    userId = me.id;
+    const other = await seedUser();
+    otherUserId = other.id;
+    const theirs = await prisma.account.create({
+      data: {
+        userId: other.id,
+        name: "Not mine",
+        type: "property",
+        balance: 100,
+        appreciationRatePct: 2,
+      },
+    });
+    const { rawToken } = await seedSession(me.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({ method: "PATCH", csrfToken: "csrf", body: { appreciationRatePct: 9 } });
+    const res = await PATCH(req, params(theirs.id));
+    expect(res.status).toBe(404);
+    const row = await prisma.account.findUniqueOrThrow({ where: { id: theirs.id } });
+    expect(row.appreciationRatePct?.toNumber()).toBe(2);
+  });
+
   // Restore round trip: archive → PATCH {archivedAt: null}
   // clears it. This is the only PATCH shape allowed to touch an already-
   // archived row — every other PATCH in this file targets an active one.

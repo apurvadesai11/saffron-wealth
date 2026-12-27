@@ -3,6 +3,7 @@ import { listAccounts, createAccount } from "@/lib/accounts";
 import { parseCreateAccountBody } from "@/lib/account-validation";
 import { withApiHandler } from "@/lib/api/handler";
 import { err } from "@/lib/api/errors";
+import { InvalidFieldError } from "@/lib/db-errors";
 
 export const GET = withApiHandler(
   { logLabel: "api/accounts GET" },
@@ -27,7 +28,14 @@ export const POST = withApiHandler(
       return err("VALIDATION_FAILED", "Please correct the errors and try again.", 400, { fieldErrors: parsed.fieldErrors });
     }
 
-    const account = await createAccount(session.user.id, parsed.value);
-    return NextResponse.json({ ok: true, data: { account } }, { status: 201 });
+    try {
+      const account = await createAccount(session.user.id, parsed.value);
+      return NextResponse.json({ ok: true, data: { account } }, { status: 201 });
+    } catch (e) {
+      if (e instanceof InvalidFieldError) {
+        return err("VALIDATION_FAILED", e.message, 400, { fieldErrors: { [e.field]: e.message } });
+      }
+      throw e;
+    }
   },
 );

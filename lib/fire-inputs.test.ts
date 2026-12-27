@@ -35,6 +35,7 @@ function account(type: AccountType, balance: number, overrides: Partial<Account>
     balance,
     balanceAsOf: "2026-10-01T00:00:00.000Z",
     hiddenFromNetWorth: false,
+    appreciationRatePct: null,
     createdAt: "2024-01-01T00:00:00.000Z",
     updatedAt: "2026-10-01T00:00:00.000Z",
     ...overrides,

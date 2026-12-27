@@ -13,6 +13,7 @@ function account(overrides: Partial<Account> = {}): Account {
     balance: 5200,
     balanceAsOf: "2026-01-02T00:00:00.000Z",
     hiddenFromNetWorth: false,
+    appreciationRatePct: null,
     createdAt: "2025-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
     ...overrides,

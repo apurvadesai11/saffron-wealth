@@ -33,6 +33,7 @@ function acct(type: AccountType, balance: number, over: Partial<Account> = {}): 
     balance,
     balanceAsOf: "2026-07-17T00:00:00.000Z",
     hiddenFromNetWorth: false,
+    appreciationRatePct: null,
     createdAt: "2026-07-17T00:00:00.000Z",
     updatedAt: "2026-07-17T00:00:00.000Z",
     ...over,

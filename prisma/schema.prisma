@@ -161,6 +161,10 @@ model Account {
   // The owner's drag-and-drop position within the account's section. Null
   // until they first reorder it; null sorts after placed accounts.
   sortOrder          Int?
+  // Nominal annual growth, in percent as typed (3 means 3%), for a property
+  // account only. Null is "not set", which the net worth projection treats as
+  // flat in real terms. Not history: editing it writes no balance event.
+  appreciationRatePct Decimal? @db.Decimal(5, 2)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
