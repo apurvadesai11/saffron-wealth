@@ -156,6 +156,38 @@ for (const scheme of ["light", "dark"] as const) {
       }
     });
 
+    test("projections — chart and table", async ({ page, authedUser }) => {
+      // Saved here and removed after, like the FIRE screen: an RSU-only
+      // profile has no bank deposits to infer a tax rate from, so the page
+      // opens on the prompt and the rate typed below is what it plots.
+      await saveFinancialProfile(authedUser.id, {
+        age: 35,
+        targetRetirementAge: 55,
+        expectedRealReturnPct: 5,
+        safeWithdrawalRatePct: 4,
+        inflationPct: 2.5,
+        filingStatus: null,
+        employerMatch: null,
+        incomeStreams: [{ kind: "rsu", label: null, annualAmount: 60000, frequency: "quarterly", propertyAccountId: null }],
+        contributionTargets: [],
+      });
+      try {
+        await page.goto("/projections");
+        await settle(page);
+        await page.getByLabel("Effective tax rate (%)").fill("25");
+        await page.getByRole("button", { name: "Calculate" }).click();
+        await expect(page.getByRole("region", { name: "Today's net worth", exact: true })).toBeVisible();
+        await settle(page);
+        await expect(page).toHaveScreenshot(name("projections"), SHOT);
+
+        await page.getByRole("tab", { name: "Table" }).click();
+        await settle(page);
+        await expect(page).toHaveScreenshot(name("projections-table"), SHOT);
+      } finally {
+        await prisma.financialProfile.deleteMany({ where: { userId: authedUser.id } });
+      }
+    });
+
     test("profile", async ({ page }) => {
       await page.goto("/profile");
       await settle(page);

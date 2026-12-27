@@ -1,6 +1,6 @@
 # Saffron Wealth — Roadmap
 
-**Last updated:** 2026-12-27 · **Current version:** v0.5
+**Last updated:** 2026-12-27 · **Current version:** v0.6
 
 This is the sequenced source of truth for what gets built next. `README.md` describes what
 exists today; this file describes what doesn't yet and in what order. When the two disagree,
@@ -32,13 +32,13 @@ asserted.
 | **Dark mode** | Light / System / Dark on the profile page, defaulting to the OS. Every colour is a theme token, so a new component gets both themes for free |
 | **Financial Profile** (#1) | Declared planning inputs on `/financial-profile`: typed income streams, current and retirement age, real return / withdrawal / inflation assumptions, filing status, employer match, per-account contribution targets. Append-only dated versions |
 | **FIRE calculator** (#4) | `/fire`: FI number, investable-portfolio progress, years to FI and Coast FI replayed against every rolling stretch of US market history since 1871 (five scenarios, percentile-band chart), spending baseline from the full transaction history in today's dollars, and sliders for the levers. Read-only; nothing persisted |
+| **Net worth projections** (#3) | `/projections`: net worth for 100 calendar years from this year in three deterministic scenarios (declared real return −2 / ±0 / +2 points), as a chart that continues from the actual history and as a year-by-year table. Properties grow at their own appreciation rate, rental income runs until its property is archived, spending is drawn down after the retirement age, and the page says whether and when the money runs out. Two nullable columns; levers are not saved |
 
 **Where that leaves us:** tracking is solid, all first-class financial data is persisted, and
-the Financial Profile now has its first reader: the FIRE calculator turns the declared inputs, the
-accounts and the full spending history into a years-to-FI answer. Net worth projections (#3) is
-the next consumer, and the first that needs an *old* profile version. Everything below is about
-extending the horizon from this answer to the rest of the plan — holdings, projections, loans,
-and drawdown.
+the Financial Profile has two readers: the FIRE calculator turns the declared inputs, the
+accounts and the full spending history into a years-to-FI answer, and net worth projections run
+the same inputs 100 years forward. Everything below is about extending that to the rest of the
+plan — holdings, loans, and a real drawdown.
 
 ---
 
@@ -65,9 +65,9 @@ What shipped, against what this item asked for:
 - **Effective dating** — every changing save inserts a complete dated version; an unchanged save
   writes nothing (0013).
 
-**Left for the first consumer:** a `getFinancialProfileAsOf(userId, date)` reader. Net worth
-projections (#3) is the first thing that needs an old version, so it adds the reader; every
-version it will read is already being kept.
+**Left for later:** a `getFinancialProfileAsOf(userId, date)` reader. Nothing reads an old
+version yet: net worth projections (#3) shipped without one. The first thing that will is a
+projected-vs-actual overlay, listed under #3; every version it will read is already being kept.
 
 ### 2. Investment holdings
 
@@ -91,37 +91,46 @@ A quote provider can come later without a data-model change.
 
 ## Next
 
-### 3. Net worth projections — planned
+### 3. Net worth projections — ✅ shipped (v0.6)
 
-**Prerequisite:** Financial Profile (#1).
+Plan: `docs/saffron-wealth-net-worth-projections-plan.md`. Decisions:
+`docs/decisions/0018-net-worth-projections-deterministic-100-years.md`,
+`docs/decisions/0019-rental-income-ends-with-its-property.md`.
 
-Plan: `docs/saffron-wealth-net-worth-projections-plan.md`. Settled with the author:
+**What shipped**
 
 - **Where:** its own page, `/projections`, in a new "planning" nav section with FIRE. It is
   not on the Net Worth chart: at a 100-year scale the actual history would become a sliver.
-  The actual history still leads into the projection on the new page's chart.
-- **Horizon:** 100 calendar years from this year, shown as a chart and as a year-by-year table.
-- **Model:** earned income (FIRE's contribution formula) until the target retirement age. Rental
-  income continues until its property is removed (archived). A rental stream in the Financial
-  Profile can name its property, and an unlinked stream is perpetual. After retirement, spending
-  less rental income is drawn down each year. Deterministic, not historical windows, because
-  100-year windows don't support bands.
+  The actual history leads into the projection on the new page's chart.
+- **Horizon and views:** 100 calendar years from this year, as a Chart / Table toggle (one table
+  row per year, with the age beside it) and a scenario summary below both.
+- **Scenarios:** Conservative / Base / Optimistic at the declared real return −2 / ±0 / +2
+  points. Deterministic compounding, not historical windows, because 100-year windows don't
+  support bands (0018).
+- **Earned income:** FIRE's contribution formula until the target retirement age (0017).
+- **Rental income:** a rental stream in the Financial Profile can name its property. It counts
+  until that property is archived, an unlinked stream is perpetual, and hiding a property does
+  not stop its rent. The rule sits in `buildFireInputs`, so FIRE and projections agree (0019).
 - **Real estate:** each property grows at its own nominal appreciation rate, a new field on
-  `property` accounts, less inflation. A property without a rate, and all loans, are held flat in
-  today's dollars.
-- **Scenarios:** Conservative / Base / Optimistic at the declared real return −2 / ±0 / +2 points.
-- **Next phase:** Retirement planning (#6) replaces the simple drawdown.
+  `property` accounts, less inflation. A property without a rate, and all loans, are held flat
+  in today's dollars.
+- **Drawdown:** from the retirement age on, the portfolio changes each year by counted rent
+  after tax, minus spending. The page reports the first year the portfolio is spent.
+- **Levers:** real return, annual spending, effective tax rate and retirement age, with Reset
+  to defaults. They are not saved. The tax rate is asked for on the same terms as on FIRE.
 
-The original scope, kept for reference:
+**Left for later**
 
-Compound the existing net-worth series forward. The inputs are already in hand — a real
-historical series from `lib/net-worth-history.ts` and a real spend history — plus the declared
-return and savings assumptions from #1.
-
-- Project forward on declared return + derived savings rate
-- Show the projection as a continuation of the existing chart, visually distinct from actuals
-- Scenario comparison: a few named assumption sets side by side, since a single line invites
-  false confidence
+- **Retirement planning (#6), the next phase:** Social Security, tax on withdrawals,
+  taxable → traditional → Roth sequencing and RMDs, and spending that changes in retirement.
+- **A planned future sale:** a sale year on a property that stops its rent and moves its equity
+  into the investable portfolio. Today a sale is modeled by archiving the property once it
+  happens; planning one ahead belongs with Real estate detail (#7).
+- **Saved scenarios.**
+- **Projected vs. actual:** overlay a projection made from an older profile version on what
+  happened. This needs `getFinancialProfileAsOf`, which was assigned to this item and moves
+  here: there is nothing to show until a year of profile history exists.
+- **Loans** stay flat until Loan tracking (#5) gives them a rate and a term.
 
 ### 4. FIRE calculator — ✅ shipped (v0.5)
 
@@ -232,7 +241,8 @@ Recording these so they don't get re-litigated:
 #10 Budget periods   (independent — data model already supports it)
 ```
 
-Financial Profile was the single unlock for the entire planning tier, and it has shipped, and the
-FIRE calculator (#4) is the first thing built on it. Net worth projections (#3) is next, and
-retirement planning (#6) now waits only on that. Investment holdings (#2) is the remaining item
-in Now; it would replace the calculator's single stock/bond slider with the real allocation.
+Financial Profile was the single unlock for the entire planning tier, and it has shipped, with the
+FIRE calculator (#4) and net worth projections (#3) built on it. Retirement planning (#6) is the
+next phase: it replaces the projection's simple drawdown. Investment holdings (#2) is the
+remaining item in Now; it would replace the calculator's single stock/bond slider with the real
+allocation.
