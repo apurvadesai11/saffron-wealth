@@ -188,8 +188,11 @@ describe("buildProjectionInputs", () => {
   });
 
   it("startYear comes from local calendar fields", () => {
-    // Local midnight on 1 January: toISOString() would say 2026 in UTC-8 and
-    // 2027 elsewhere; the local year is what the user is standing in.
+    // 00:30 local on 1 January 2027: west of UTC the UTC instant is later, so
+    // toISOString() still says 2027; east of UTC it is earlier, so it says
+    // 2026. 23:30 local on 31 December 2026 is the mirror: west of UTC the UTC
+    // instant crosses into 2027, east of UTC it stays in 2026. Either way the
+    // local year is what the user is standing in.
     const inputs = ready(buildProjectionInputs(args({ asOf: new Date(2027, 0, 1, 0, 30) })));
     expect(inputs.startYear).toBe(2027);
     const earlier = ready(buildProjectionInputs(args({ asOf: new Date(2026, 11, 31, 23, 30) })));

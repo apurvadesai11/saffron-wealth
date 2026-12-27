@@ -705,8 +705,8 @@ returns `no-profile`, `no-spending` or `ready`. The client runs `runScenarios` i
 
 **Deterministic, 100 calendar years, real dollars** (decision 0018). Conservative / Base /
 Optimistic are the real-return lever -2 / 0 / +2 points (`SCENARIO_SPREAD_PCT`); nothing
-else differs between them. Working years use FIRE's contribution (`annualContribution`
-arithmetic, shared in `lib/fire-levers.ts`) and mid-year step; from the retirement age the
+else differs between them. Working years use FIRE's contribution (`yearlyContribution`,
+shared in `lib/fire-levers.ts`; FIRE's `annualContribution` wraps it) and mid-year step; from the retirement age the
 yearly change is counted rent after tax minus spending. Year 0 equals the Net Worth card
 (pinned in `lib/projection-inputs.test.ts`). Properties grow at the stored nominal rate
 deflated by the profile's inflation (`realAppreciation`); a rate below inflation is a

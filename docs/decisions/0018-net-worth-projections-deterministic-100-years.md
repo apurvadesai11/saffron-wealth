@@ -44,10 +44,14 @@ against it:
   code carries no table of rates by state or region.
 - **Loans are held flat** at today's balance until Loan tracking (#5) adds a
   rate and a term.
-- **The investable portfolio is floored at 0.** The first year it is floored
-  is reported as "runs out in YYYY (age N)". The floor is a signal, not a
-  loan: the balance can grow again from new money (rent above spending), and
-  property and loans keep their own values, so net worth need not be 0.
+- **The investable portfolio is floored at 0 when spending goes unmet.** A
+  year whose contribution is negative and whose result is below 0 is floored,
+  and the first such year is reported as "runs out in YYYY (age N)". The floor
+  is a signal, not a loan: the balance can grow again from new money (rent
+  above spending), and property and loans keep their own values, so net worth
+  need not be 0. A negative *start* (card debt above cash and investments)
+  with a non-negative contribution is not a run-out: it carries below zero as
+  debt while the contributions pay it down.
 - **Everything is in today's dollars.** Year 0 equals the number on the Net
   Worth card (`investable + real estate + other non-investable`), pinned by a
   test.

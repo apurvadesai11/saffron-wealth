@@ -103,12 +103,12 @@ function ProjectionResults({ inputs, levers, defaults, onChange, onReset }: Resu
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <HeadlineCard id="projection-card-today" title="Today's net worth">
-          <p className={headlineValueClass}>{formatUsd(base.points[0].netWorth)}</p>
+          <p className={headlineValueClass}>{formatUsd(base.points[0].netWorth, { wholeDollars: true })}</p>
           <p className={headlineNoteClass}>{startYear}</p>
         </HeadlineCard>
 
         <HeadlineCard id="projection-card-retirement" title="Net worth at retirement">
-          <p className={headlineValueClass}>{formatUsd(atRetirement.netWorth)}</p>
+          <p className={headlineValueClass}>{formatUsd(atRetirement.netWorth, { wholeDollars: true })}</p>
           <p className={headlineNoteClass}>{`${startYear + retireIndex} (age ${Math.floor(fire.age + retireIndex)})`}</p>
         </HeadlineCard>
 
@@ -120,7 +120,7 @@ function ProjectionResults({ inputs, levers, defaults, onChange, onReset }: Resu
         </HeadlineCard>
 
         <HeadlineCard id="projection-card-end" title={`Net worth in ${lastYear}`}>
-          <p className={headlineValueClass}>{formatUsd(base.points[PROJECTION_YEARS].netWorth)}</p>
+          <p className={headlineValueClass}>{formatUsd(base.points[PROJECTION_YEARS].netWorth, { wholeDollars: true })}</p>
           <p className={headlineNoteClass}>{`Age ${Math.floor(fire.age + PROJECTION_YEARS)}`}</p>
         </HeadlineCard>
       </div>

@@ -74,7 +74,7 @@ describe("ProjectionsClient", () => {
   it("pre-fills from the inputs", () => {
     const { inputs } = renderReady();
     expect(screen.getByRole("heading", { level: 1, name: "Net Worth Projections" })).toBeInTheDocument();
-    expect(card("Today's net worth").getByText(formatUsd(500_000))).toBeInTheDocument();
+    expect(card("Today's net worth").getByText(formatUsd(500_000, { wholeDollars: true }))).toBeInTheDocument();
 
     expect(screen.getByLabelText("Real return")).toHaveValue("5");
     expect(screen.getByLabelText("Annual spending")).toHaveValue("48000");
@@ -84,9 +84,9 @@ describe("ProjectionsClient", () => {
     // The Base scenario's figures at retirement and at the end of the horizon.
     const base = runScenarios(inputs, ready(inputs)).Base;
     const atRetirement = card("Net worth at retirement");
-    expect(atRetirement.getByText(formatUsd(base.points[15].netWorth))).toBeInTheDocument();
+    expect(atRetirement.getByText(formatUsd(base.points[15].netWorth, { wholeDollars: true }))).toBeInTheDocument();
     expect(atRetirement.getByText("2041 (age 50)")).toBeInTheDocument();
-    expect(card("Net worth in 2126").getByText(formatUsd(base.points[100].netWorth))).toBeInTheDocument();
+    expect(card("Net worth in 2126").getByText(formatUsd(base.points[100].netWorth, { wholeDollars: true }))).toBeInTheDocument();
 
     const lasts = card("Money lasts").getByText("Past 2126");
     expect(lasts).toHaveAttribute("data-state", "lasts");
@@ -122,7 +122,7 @@ describe("ProjectionsClient", () => {
     const base = runScenarios(inputs, ready(inputs, { targetRetirementAge: 60 })).Base;
     const atRetirement = card("Net worth at retirement");
     expect(atRetirement.getByText("2051 (age 60)")).toBeInTheDocument();
-    expect(atRetirement.getByText(formatUsd(base.points[25].netWorth))).toBeInTheDocument();
+    expect(atRetirement.getByText(formatUsd(base.points[25].netWorth, { wholeDollars: true }))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Table" }));
     const marked = container.querySelectorAll("tr[data-retirement-year]");
@@ -183,7 +183,7 @@ describe("ProjectionsClient", () => {
 
       submitTaxRate("25");
 
-      expect(card("Today's net worth").getByText(formatUsd(500_000))).toBeInTheDocument();
+      expect(card("Today's net worth").getByText(formatUsd(500_000, { wholeDollars: true }))).toBeInTheDocument();
       expect(screen.getByLabelText("Effective tax rate")).toHaveValue("25");
       expect(screen.queryByLabelText(TAX_PROMPT)).not.toBeInTheDocument();
     });
