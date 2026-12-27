@@ -34,9 +34,13 @@ export function runProjection(input: ProjectionRunInput): ProjectionRun {
       // Year k-1 -> k is a working year until the retirement index.
       const contribution = k - 1 < retirementIndex ? workingContribution : retiredContribution;
       const next = investable * growth + contribution * midYearGrowth;
-      if (next < 0) {
+      if (next < 0 && contribution < 0) {
         // Spending outran the money. The floor is a signal, not a loan: the
         // balance restarts from zero and only new positive money rebuilds it.
+        // Only a year that spends more than it earns can trigger it: a negative
+        // start (card debt above cash and investments) with money still coming
+        // in is debt being paid down, so it carries below zero instead of
+        // being reported as a run-out (decision 0018).
         if (runsOutAtIndex === null) runsOutAtIndex = k;
         investable = 0;
       } else {

@@ -104,6 +104,30 @@ describe("ProjectionYearTable", () => {
     expect(within(row(2055)).getAllByRole("cell")[2]).not.toHaveAttribute("data-ran-out", "true");
   });
 
+  it("does not mark a zero portfolio that never runs out", () => {
+    // A zero start with positive contributions is not a run-out; only a run
+    // that was floored (runsOutAtIndex) marks its cells.
+    const zeroStart = (): ProjectionRun => {
+      const points: ProjectionPoint[] = Array.from({ length: 101 }, (_, index) => ({
+        index,
+        investable: index === 0 ? 0 : 1_000 * index,
+        realEstate: 0,
+        otherNonInvestable: 0,
+        netWorth: index === 0 ? 0 : 1_000 * index,
+      }));
+      return { points, runsOutAtIndex: null, peak: points[100] };
+    };
+    const { container } = render(
+      <ProjectionYearTable
+        runs={{ Conservative: zeroStart(), Base: zeroStart(), Optimistic: zeroStart() }}
+        startYear={2026}
+        age={40}
+        retirementIndex={25}
+      />,
+    );
+    expect(container.querySelectorAll('[data-ran-out="true"]')).toHaveLength(0);
+  });
+
   it("keeps the header visible while the body scrolls", () => {
     const { container } = renderTable();
     expect(container.querySelector("thead")).toHaveClass("sticky", "top-0");

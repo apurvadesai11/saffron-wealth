@@ -478,7 +478,9 @@ export interface ProjectionRunInput {
 
 export interface ProjectionPoint {
   index: number;
-  // Never below 0.
+  // Below 0 only as carried debt: a negative start (card debt above cash and
+  // investments), at index 0 and while contributions are still paying it down.
+  // A year that spends more than it earns floors it at 0 instead.
   investable: number;
   realEstate: number;
   otherNonInvestable: number;
@@ -490,7 +492,8 @@ export interface ProjectionRun {
   // Length years + 1.
   points: ProjectionPoint[];
   // First index where investable was floored to 0, i.e. where that year's
-  // spending was not fully met. An exact 0 that needed no flooring is not one.
+  // spending was not fully met (a year with a negative contribution). An exact
+  // 0 that needed no flooring is not one.
   runsOutAtIndex: number | null;
   // The point with the highest net worth; the earliest one on a tie.
   peak: ProjectionPoint;

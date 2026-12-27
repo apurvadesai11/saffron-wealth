@@ -62,7 +62,10 @@ export default function ProjectionYearTable({ runs, startYear, age, retirementIn
                 <td className={cellClass}>{Math.floor(age + index)}</td>
                 {SCENARIOS.map((scenario) => {
                   const point = runs[scenario].points[index];
-                  const ranOut = point.investable === 0;
+                  // Floored, not merely zero: a zero starting portfolio that is
+                  // being built up has not run out.
+                  const { runsOutAtIndex } = runs[scenario];
+                  const ranOut = runsOutAtIndex !== null && index >= runsOutAtIndex && point.investable === 0;
                   return (
                     <td
                       key={scenario}

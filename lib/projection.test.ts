@@ -112,6 +112,26 @@ describe("runProjection", () => {
     expect(run.runsOutAtIndex).toBe(2);
   });
 
+  it("a negative start paid down by a positive contribution never runs out", () => {
+    // Card debt larger than cash and investments: the start is below zero, but
+    // new money is arriving, so this is debt being paid down, not a run-out.
+    const run = runProjection(
+      input({ startInvestable: -10_000, realReturn: 0.05, workingContribution: 5_000, retirementIndex: 50, years: 6 }),
+    );
+    expect(run.points[1].investable).toBeCloseTo(-10_000 * 1.05 + 5_000 * Math.sqrt(1.05), 6);
+    expect(run.points[1].investable).toBeLessThan(0);
+    expect(run.runsOutAtIndex).toBeNull();
+    expect(run.points.some((p) => p.investable > 0)).toBe(true);
+  });
+
+  it("a negative start with a negative contribution runs out at index 1", () => {
+    const run = runProjection(
+      input({ startInvestable: -10_000, realReturn: 0.05, workingContribution: -5_000, retirementIndex: 50, years: 3 }),
+    );
+    expect(run.points[1].investable).toBe(0);
+    expect(run.runsOutAtIndex).toBe(1);
+  });
+
   it("starts drawing down immediately at or past the retirement age", () => {
     const run = runProjection(
       input({ startInvestable: 1_000_000, realReturn: 0, workingContribution: 99_000, retirementIndex: 0, retiredContribution: -40_000, years: 3 }),
