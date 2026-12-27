@@ -38,6 +38,7 @@ function renderChart(overrides: Partial<React.ComponentProps<typeof ProjectionCh
       runs={makeRuns()}
       actualSeries={ACTUAL}
       startYear={2026}
+      asOf="2026-01-01"
       age={40}
       retirementIndex={25}
       {...overrides}
@@ -124,6 +125,18 @@ describe("ProjectionChart", () => {
     const today = Number(container.querySelector('line[data-marker="today"]')!.getAttribute("x1"));
     const firstX = Number(actual.slice(1).split(",")[0]);
     expect(firstX).toBeLessThan(today);
+  });
+
+  it("joins the history to index 0 when the series ends on asOf", () => {
+    const actualSeries = [...ACTUAL.slice(0, 2), { date: "2026-07-02", value: 100_000 }];
+    const { container } = renderChart({ actualSeries, asOf: "2026-07-02" });
+    const actualD = container.querySelector('path[data-series="actual"]')!.getAttribute("d")!;
+    const baseD = container.querySelector('path[data-scenario="base"]')!.getAttribute("d")!;
+    const lastActualX = actualD.split(" ").pop()!.slice(1).split(",")[0];
+    const firstBaseX = baseD.split(" ")[0].slice(1).split(",")[0];
+    expect(lastActualX).toBe(firstBaseX);
+    const today = container.querySelector('line[data-marker="today"]')!.getAttribute("x1");
+    expect(Number(today)).toBeCloseTo(Number(firstBaseX), 2);
   });
 
   it("keeps zero on the y axis even when every value is positive", () => {

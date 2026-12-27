@@ -84,16 +84,18 @@ interface Props {
   runs: Record<ProjectionScenario, ProjectionRun>;
   // Net worth history leading up to today; may be empty.
   actualSeries: NetWorthPoint[];
-  // The calendar year of projection index 0. Index k is plotted at
-  // startYear + k, whatever day of the year today is.
+  // The calendar year of projection index 0; where the year labels start.
   startYear: number;
+  // Today, "YYYY-MM-DD". Index k is plotted at yearFraction(asOf) + k, so the
+  // history (which ends on today) and index 0 meet instead of overlapping.
+  asOf: string;
   // Current age, shown beneath each year label.
   age: number;
   // First year index with no earned income.
   retirementIndex: number;
 }
 
-export default function ProjectionChart({ runs, actualSeries, startYear, age, retirementIndex }: Props) {
+export default function ProjectionChart({ runs, actualSeries, startYear, asOf, age, retirementIndex }: Props) {
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -118,8 +120,9 @@ export default function ProjectionChart({ runs, actualSeries, startYear, age, re
   const actualTimes = actualSeries.map((p) => yearFraction(p.date));
   // The axis starts at the first actual point, or at today when there is no
   // history; `min` also covers a series that somehow starts after today.
-  const firstYear = Math.min(startYear, ...actualTimes);
-  const lastYear = startYear + PROJECTION_YEARS;
+  const todayYear = yearFraction(asOf);
+  const firstYear = Math.min(todayYear, ...actualTimes);
+  const lastYear = todayYear + PROJECTION_YEARS;
   const xScale = (year: number) => left + ((year - firstYear) / (lastYear - firstYear)) * (right - left);
 
   // Zero is in the domain on purpose: a scenario that runs out of money has to
@@ -137,15 +140,16 @@ export default function ProjectionChart({ runs, actualSeries, startYear, age, re
   const actualD = buildPathD(actualSeries.map((p, i) => ({ x: xScale(actualTimes[i]), y: yScale(p.value) })));
   const xTicks = axisYearTicks(startYear, firstYear);
 
-  const todayX = xScale(startYear);
+  const todayX = xScale(todayYear);
   const retirementYear = startYear + retirementIndex;
+  const retirementX = xScale(todayYear + retirementIndex);
   const showRetirement = retirementIndex >= 0 && retirementIndex <= PROJECTION_YEARS;
   // A label that starts at a line near the right edge would run off the SVG.
-  const retirementNearEdge = xScale(retirementYear) > right - RETIREMENT_LABEL_ROOM;
+  const retirementNearEdge = retirementX > right - RETIREMENT_LABEL_ROOM;
 
   const base = runs.Base.points;
   const summary =
-    `Net worth projection to ${lastYear}. ` +
+    `Net worth projection to ${startYear + PROJECTION_YEARS}. ` +
     `Base case reaches ${currencyFormatter.format(base[base.length - 1].netWorth)} by age ${age + PROJECTION_YEARS}. ` +
     SCENARIOS.map(({ name }) => {
       const out = runs[name].runsOutAtIndex;
@@ -216,8 +220,8 @@ export default function ProjectionChart({ runs, actualSeries, startYear, age, re
             <line
               data-marker="retirement"
               data-year={retirementYear}
-              x1={xScale(retirementYear)}
-              x2={xScale(retirementYear)}
+              x1={retirementX}
+              x2={retirementX}
               y1={top}
               y2={bottom}
               className="stroke-line-strong"
@@ -227,7 +231,7 @@ export default function ProjectionChart({ runs, actualSeries, startYear, age, re
             {/* Stacked below "Today" when retirement is also today, so the two
                 labels don't print over each other. */}
             <text
-              x={xScale(retirementYear) + (retirementNearEdge ? -4 : 4)}
+              x={retirementX + (retirementNearEdge ? -4 : 4)}
               y={top - 6 + (retirementIndex === 0 ? 12 : 0)}
               textAnchor={retirementNearEdge ? "end" : "start"}
               className="fill-fg-muted text-[10px]"
@@ -243,7 +247,7 @@ export default function ProjectionChart({ runs, actualSeries, startYear, age, re
 
         {SCENARIOS.map(({ name, key, stroke }) => {
           const run = runs[name];
-          const d = buildPathD(run.points.map((p) => ({ x: xScale(startYear + p.index), y: yScale(p.netWorth) })));
+          const d = buildPathD(run.points.map((p) => ({ x: xScale(todayYear + p.index), y: yScale(p.netWorth) })));
           return d === "" ? null : (
             <path
               key={key}
@@ -266,7 +270,7 @@ export default function ProjectionChart({ runs, actualSeries, startYear, age, re
               data-runs-out="true"
               data-marker-scenario={key}
               data-year={startYear + out.index}
-              cx={xScale(startYear + out.index)}
+              cx={xScale(todayYear + out.index)}
               cy={yScale(out.netWorth)}
               r={4}
               className="fill-danger stroke-surface"
