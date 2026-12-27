@@ -29,6 +29,9 @@ const Y_TICK_TARGET = 4;
 const TICK_STEP_YEARS = 20;
 // Width of the "Retirement" label at 10px, with a little slack.
 const RETIREMENT_LABEL_ROOM = 64;
+// Closer than this and the "Today" label (about 30px wide) runs into the
+// Retirement one, so the second drops a line.
+const LABEL_STACK_DISTANCE = 40;
 
 // Scenarios in legend order, each with every class spelled out in full
 // (Tailwind purges anything assembled at runtime). Conservative reads as a
@@ -137,7 +140,14 @@ export default function ProjectionChart({ runs, actualSeries, startYear, asOf, a
   const yScale = makeYScale(domain, top, bottom);
   const yTicks = niceTicks(domain, Y_TICK_TARGET);
 
-  const actualD = buildPathD(actualSeries.map((p, i) => ({ x: xScale(actualTimes[i]), y: yScale(p.value) })));
+  const actualPoints = actualSeries.map((p, i) => ({ x: xScale(actualTimes[i]), y: yScale(p.value) }));
+  // The history ends at the last balance event, which can be months before
+  // today. Close the gap with today's net worth (every scenario shares index
+  // 0), so the solid line runs into where the dashed ones begin.
+  if (actualSeries.length > 0 && actualTimes[actualTimes.length - 1] < todayYear) {
+    actualPoints.push({ x: xScale(todayYear), y: yScale(runs.Base.points[0].netWorth) });
+  }
+  const actualD = buildPathD(actualPoints);
   const xTicks = axisYearTicks(startYear, firstYear);
 
   const todayX = xScale(todayYear);
@@ -146,6 +156,7 @@ export default function ProjectionChart({ runs, actualSeries, startYear, asOf, a
   const showRetirement = retirementIndex >= 0 && retirementIndex <= PROJECTION_YEARS;
   // A label that starts at a line near the right edge would run off the SVG.
   const retirementNearEdge = retirementX > right - RETIREMENT_LABEL_ROOM;
+  const labelsOverlap = retirementX - todayX < LABEL_STACK_DISTANCE;
 
   const base = runs.Base.points;
   const summary =
@@ -228,11 +239,11 @@ export default function ProjectionChart({ runs, actualSeries, startYear, asOf, a
               strokeWidth={1}
               strokeDasharray="2 3"
             />
-            {/* Stacked below "Today" when retirement is also today, so the two
-                labels don't print over each other. */}
+            {/* Stacked below "Today" when retirement is today or a few years
+                out, so the two labels don't print over each other. */}
             <text
               x={retirementX + (retirementNearEdge ? -4 : 4)}
-              y={top - 6 + (retirementIndex === 0 ? 12 : 0)}
+              y={top - 6 + (labelsOverlap ? 12 : 0)}
               textAnchor={retirementNearEdge ? "end" : "start"}
               className="fill-fg-muted text-[10px]"
             >

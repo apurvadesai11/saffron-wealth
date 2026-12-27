@@ -127,6 +127,29 @@ describe("ProjectionChart", () => {
     expect(firstX).toBeLessThan(today);
   });
 
+  it("extends the history to today when the series ends months before asOf", () => {
+    // The last balance event is older than today; without a closing point the
+    // solid line would stop short and the dashed ones start somewhere else.
+    const { container } = renderChart({ asOf: "2026-07-02" });
+    const actualD = container.querySelector('path[data-series="actual"]')!.getAttribute("d")!;
+    const baseD = container.querySelector('path[data-scenario="base"]')!.getAttribute("d")!;
+    const lastActual = actualD.split(" ").pop()!.slice(1).split(",");
+    const firstBase = baseD.split(" ")[0].slice(1).split(",");
+    expect(lastActual[0]).toBe(firstBase[0]);
+    // Net worth today is index 0's, not the stale last event's value.
+    expect(lastActual[1]).toBe(firstBase[1]);
+  });
+
+  it("stacks the Retirement label under Today when the two lines are close", () => {
+    const labelY = (container: HTMLElement, text: string) =>
+      [...container.querySelectorAll("text")].find((t) => t.textContent === text)!.getAttribute("y");
+    const near = renderChart({ retirementIndex: 3 });
+    expect(Number(labelY(near.container, "Retirement"))).toBe(Number(labelY(near.container, "Today")) + 12);
+    near.unmount();
+    const far = renderChart({ retirementIndex: 25 });
+    expect(labelY(far.container, "Retirement")).toBe(labelY(far.container, "Today"));
+  });
+
   it("joins the history to index 0 when the series ends on asOf", () => {
     const actualSeries = [...ACTUAL.slice(0, 2), { date: "2026-07-02", value: 100_000 }];
     const { container } = renderChart({ actualSeries, asOf: "2026-07-02" });
