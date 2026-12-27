@@ -1,6 +1,6 @@
 # Saffron Wealth — Roadmap
 
-**Last updated:** 2026-10-31 · **Current version:** v0.5
+**Last updated:** 2026-12-27 · **Current version:** v0.5
 
 This is the sequenced source of truth for what gets built next. `README.md` describes what
 exists today; this file describes what doesn't yet and in what order. When the two disagree,
@@ -91,9 +91,28 @@ A quote provider can come later without a data-model change.
 
 ## Next
 
-### 3. Net worth projections
+### 3. Net worth projections — planned
 
 **Prerequisite:** Financial Profile (#1).
+
+Plan: `docs/saffron-wealth-net-worth-projections-plan.md`. Settled with the author:
+
+- **Where:** its own page, `/projections`, in a new "planning" nav section with FIRE. It is
+  not on the Net Worth chart: at a 100-year scale the actual history would become a sliver.
+  The actual history still leads into the projection on the new page's chart.
+- **Horizon:** 100 calendar years from this year, shown as a chart and as a year-by-year table.
+- **Model:** earned income (FIRE's contribution formula) until the target retirement age. Rental
+  income continues until its property is removed (archived). A rental stream in the Financial
+  Profile can name its property, and an unlinked stream is perpetual. After retirement, spending
+  less rental income is drawn down each year. Deterministic, not historical windows, because
+  100-year windows don't support bands.
+- **Real estate:** each property grows at its own nominal appreciation rate, a new field on
+  `property` accounts, less inflation. A property without a rate, and all loans, are held flat in
+  today's dollars.
+- **Scenarios:** Conservative / Base / Optimistic at the declared real return −2 / ±0 / +2 points.
+- **Next phase:** Retirement planning (#6) replaces the simple drawdown.
+
+The original scope, kept for reference:
 
 Compound the existing net-worth series forward. The inputs are already in hand — a real
 historical series from `lib/net-worth-history.ts` and a real spend history — plus the declared
