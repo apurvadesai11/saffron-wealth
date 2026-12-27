@@ -406,3 +406,42 @@ export type FirePageState =
   | { state: 'ready'; inputs: FireInputs }
   | { state: 'no-profile' }
   | { state: 'no-spending' };
+
+// One projection run, in fractions and real dollars (lib/projection.ts). Index k
+// is the end of year k; index 0 is today. The engine knows nothing about
+// levers, percents or accounts: lib/projection-levers.ts converts into this.
+export interface ProjectionRunInput {
+  startInvestable: number;
+  realReturn: number;
+  // Per year before retirement; negative when the household overspends.
+  workingContribution: number;
+  // Per year from retirement on: counted rental after tax, minus spending.
+  retiredContribution: number;
+  // First year index with no earned income; 0 means already retired.
+  retirementIndex: number;
+  // Appreciation is a fraction and may be negative.
+  properties: { value: number; realAppreciation: number }[];
+  // Loans and anything else, held flat.
+  otherNonInvestable: number;
+  years: number;
+}
+
+export interface ProjectionPoint {
+  index: number;
+  // Never below 0.
+  investable: number;
+  realEstate: number;
+  otherNonInvestable: number;
+  // The sum of the three.
+  netWorth: number;
+}
+
+export interface ProjectionRun {
+  // Length years + 1.
+  points: ProjectionPoint[];
+  // First index where investable was floored to 0, i.e. where that year's
+  // spending was not fully met. An exact 0 that needed no flooring is not one.
+  runsOutAtIndex: number | null;
+  // The point with the highest net worth; the earliest one on a tie.
+  peak: ProjectionPoint;
+}
