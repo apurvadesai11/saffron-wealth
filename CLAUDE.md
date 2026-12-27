@@ -711,7 +711,10 @@ yearly change is counted rent after tax minus spending. Year 0 equals the Net Wo
 (pinned in `lib/projection-inputs.test.ts`). Properties grow at the stored nominal rate
 deflated by the profile's inflation (`realAppreciation`); a rate below inflation is a
 negative real rate and is not clamped; no rate means flat. Loans are flat. The investable
-portfolio is floored at 0 and the first floored year is "runs out in YYYY (age N)".
+portfolio is floored at 0 only in a year whose contribution is negative (spending went
+unmet); the first such year is "runs out in YYYY (age N)". A negative balance with a
+contribution of 0 or more (card debt above the liquid accounts) is carried as debt, not
+floored.
 
 **The percent/fraction boundary is `lib/projection-levers.ts`.** Levers, the stored
 appreciation rate and everything displayed are percents; `lib/projection.ts` takes
