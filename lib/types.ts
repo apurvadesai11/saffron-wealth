@@ -409,6 +409,19 @@ export type FirePageState =
   | { state: 'no-profile' }
   | { state: 'no-spending' };
 
+// The net worth projection's levers, in percent as typed (5 means 5%).
+// `realReturnPct` is the Base scenario; Conservative and Optimistic sit
+// SCENARIO_SPREAD_PCT either side. There is no inflation lever: the profile's
+// rate converts nominal appreciation to real. `effectiveTaxRatePct` is null
+// when the transactions could not derive one and the user has not set it.
+// See lib/projection-levers.ts.
+export interface ProjectionLevers {
+  realReturnPct: number;
+  annualSpending: number;
+  effectiveTaxRatePct: number | null;
+  targetRetirementAge: number;
+}
+
 // A property the projection grows by its own rate. `appreciationRatePct` is
 // nominal and as stored (3 means 3%); null means the owner hasn't set one.
 export interface ProjectionProperty {
