@@ -134,7 +134,7 @@ for (const scheme of ["light", "dark"] as const) {
         inflationPct: 2.5,
         filingStatus: null,
         employerMatch: null,
-        incomeStreams: [{ kind: "rsu", label: null, annualAmount: 60000, frequency: "quarterly" }],
+        incomeStreams: [{ kind: "rsu", label: null, annualAmount: 60000, frequency: "quarterly", propertyAccountId: null }],
         contributionTargets: [],
       });
       try {

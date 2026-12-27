@@ -192,8 +192,23 @@ function readIncomeStreams(raw: unknown, errors: Errors): IncomeStream[] {
       label: readLabel(s.label, `${prefix}.label`, errors),
       annualAmount: readAmount(s.annualAmount, `${prefix}.annualAmount`, errors),
       frequency,
+      propertyAccountId: readPropertyAccountId(s, `${prefix}.propertyAccountId`, errors),
     };
   });
+}
+
+// Only a rental stream has a property to be tied to. Any other kind comes back
+// null whatever was sent, so a stream re-typed in the form can't carry a stale
+// link into a version. Whether the id is a property the user owns is the query
+// layer's question; this only checks its shape.
+function readPropertyAccountId(stream: Record<string, unknown>, key: string, errors: Errors): string | null {
+  const raw = stream.propertyAccountId;
+  if (stream.kind !== "rental" || raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string") {
+    errors[key] = "Choose a property.";
+    return null;
+  }
+  return raw;
 }
 
 function readContributionTargets(raw: unknown, errors: Errors): ContributionTarget[] {

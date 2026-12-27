@@ -22,7 +22,7 @@ const RSU_ONLY_PROFILE = {
   inflationPct: 2.5,
   filingStatus: null,
   employerMatch: null,
-  incomeStreams: [{ kind: "rsu" as const, label: null, annualAmount: 60000, frequency: "quarterly" as const }],
+  incomeStreams: [{ kind: "rsu" as const, label: null, annualAmount: 60000, frequency: "quarterly" as const, propertyAccountId: null }],
   contributionTargets: [],
 };
 

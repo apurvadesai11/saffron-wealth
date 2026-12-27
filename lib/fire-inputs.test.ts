@@ -9,6 +9,7 @@ import {
   computeTakeHome,
   deriveEffectiveTaxRatePct,
   employerMatchAmount,
+  isRentalStreamCounted,
   payrollDeductions,
 } from "./fire-inputs";
 import type {
@@ -43,7 +44,7 @@ function account(type: AccountType, balance: number, overrides: Partial<Account>
 }
 
 function stream(kind: IncomeKind, annualAmount: number): IncomeStream {
-  return { kind, label: null, annualAmount, frequency: null };
+  return { kind, label: null, annualAmount, frequency: null, propertyAccountId: null };
 }
 
 function profile(overrides: Partial<FinancialProfile> = {}): FinancialProfile {
@@ -506,6 +507,76 @@ describe("buildFireInputs", () => {
     // Gross leaves out only the interest and dividends (see the next test).
     expect(result.inputs.grossIncome).toBe(176_000);
     expect(result.inputs.cashIncome).toBe(131_000);
+  });
+
+  describe("rental income tied to a property", () => {
+    function rental(amount: number, propertyAccountId: string | null): IncomeStream {
+      return { ...stream("rental", amount), propertyAccountId };
+    }
+    function ready(result: ReturnType<typeof buildFireInputs>) {
+      if (result.state !== "ready") throw new Error(`expected ready, got ${result.state}`);
+      return result.inputs;
+    }
+
+    it("leaves out rent from an archived property", () => {
+      const sold = account("property", 0);
+      const inputs = ready(
+        buildFireInputs(
+          args({
+            profile: profile({ incomeStreams: [stream("salary", 150_000), rental(18_000, sold.id)] }),
+            archivedAccounts: [sold],
+          }),
+        ),
+      );
+      expect(inputs.grossIncome).toBe(150_000);
+      expect(inputs.cashIncome).toBe(150_000);
+    });
+
+    it("keeps rent from a hidden property", () => {
+      const house = account("property", 400_000, { hiddenFromNetWorth: true });
+      const inputs = ready(
+        buildFireInputs(
+          args({
+            profile: profile({ incomeStreams: [stream("salary", 150_000), rental(18_000, house.id)] }),
+            accounts: [house],
+          }),
+        ),
+      );
+      expect(inputs.grossIncome).toBe(168_000);
+      expect(inputs.cashIncome).toBe(168_000);
+    });
+
+    it("keeps rent from an active property", () => {
+      const house = account("property", 400_000);
+      const inputs = ready(
+        buildFireInputs(
+          args({
+            profile: profile({ incomeStreams: [stream("salary", 150_000), rental(18_000, house.id)] }),
+            accounts: [house],
+          }),
+        ),
+      );
+      expect(inputs.grossIncome).toBe(168_000);
+    });
+
+    it("keeps an unlinked rental stream", () => {
+      const inputs = ready(
+        buildFireInputs(
+          args({ profile: profile({ incomeStreams: [stream("salary", 150_000), rental(18_000, null)] }) }),
+        ),
+      );
+      expect(inputs.grossIncome).toBe(168_000);
+      expect(inputs.cashIncome).toBe(168_000);
+    });
+
+    it("isRentalStreamCounted only drops a rental stream linked to an archived account", () => {
+      const archivedIds = new Set(["sold"]);
+      expect(isRentalStreamCounted(rental(1, "sold"), archivedIds)).toBe(false);
+      expect(isRentalStreamCounted(rental(1, "kept"), archivedIds)).toBe(true);
+      expect(isRentalStreamCounted(rental(1, null), archivedIds)).toBe(true);
+      // The link only means something on a rental stream.
+      expect(isRentalStreamCounted({ ...stream("salary", 1), propertyAccountId: "sold" }, archivedIds)).toBe(true);
+    });
   });
 
   it("leaves interest and dividends out of the income that funds savings, and says how much", () => {

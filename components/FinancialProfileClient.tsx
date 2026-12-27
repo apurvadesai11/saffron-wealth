@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import type { FilingStatus, FinancialProfile } from "@/lib/types";
+import type { FilingStatus, FinancialProfile, PropertyAccountOption } from "@/lib/types";
 import { FILING_STATUSES, FILING_STATUS_LABELS, ageOn } from "@/lib/financial-profile-utils";
 import { parseFinancialProfileBody, parseNumberInput } from "@/lib/financial-profile-validation";
 import { readCsrfCookie } from "@/lib/auth/csrf-client";
@@ -23,6 +23,7 @@ interface Props {
   // the server render and hydration.
   initialAge: number | null;
   accounts: ContributionAccountOption[];
+  properties: PropertyAccountOption[];
 }
 
 const controlClass =
@@ -95,7 +96,7 @@ function Field(props: {
   );
 }
 
-export default function FinancialProfileClient({ initialProfile, initialAge, accounts }: Props) {
+export default function FinancialProfileClient({ initialProfile, initialAge, accounts, properties }: Props) {
   const p = initialProfile;
   const [profile, setProfile] = useState<FinancialProfile | null>(p);
 
@@ -146,6 +147,7 @@ export default function FinancialProfileClient({ initialProfile, initialAge, acc
         label: r.label,
         annualAmount: parseNumberInput(r.annualAmount),
         frequency: r.frequency === "" ? null : r.frequency,
+        propertyAccountId: r.propertyAccountId === "" ? null : r.propertyAccountId,
       })),
       contributionTargets: contributionRows.map((r) => ({
         accountId: r.accountId,
@@ -258,7 +260,12 @@ export default function FinancialProfileClient({ initialProfile, initialAge, acc
         </Section>
 
         <Section title="Income" description="Gross annual amounts, before tax. One row per source.">
-          <IncomeStreamsEditor rows={incomeRows} errors={fieldErrors} onChange={setIncomeRows} />
+          <IncomeStreamsEditor
+            rows={incomeRows}
+            properties={properties}
+            errors={fieldErrors}
+            onChange={setIncomeRows}
+          />
         </Section>
 
         <Section title="Assumptions" description="Long-run averages, not predictions. You can change them any time.">

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/server";
 import { listAccounts, listArchivedAccounts } from "@/lib/accounts";
 import { getCurrentFinancialProfile } from "@/lib/financial-profile";
-import { ageOn, contributionAccountOptions } from "@/lib/financial-profile-utils";
+import { ageOn, contributionAccountOptions, propertyAccountOptions } from "@/lib/financial-profile-utils";
 import FinancialProfileClient from "@/components/FinancialProfileClient";
 
 export default async function FinancialProfilePage() {
@@ -18,12 +18,16 @@ export default async function FinancialProfilePage() {
   ]);
 
   const referenced = new Set(profile?.contributionTargets.map((t) => t.accountId));
+  const referencedProperties = new Set(
+    profile?.incomeStreams.flatMap((s) => (s.propertyAccountId ? [s.propertyAccountId] : [])),
+  );
 
   return (
     <FinancialProfileClient
       initialProfile={profile}
       initialAge={profile ? ageOn(profile, new Date()) : null}
       accounts={contributionAccountOptions(accounts, archivedAccounts, referenced)}
+      properties={propertyAccountOptions(accounts, archivedAccounts, referencedProperties)}
     />
   );
 }

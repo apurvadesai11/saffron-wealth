@@ -172,6 +172,7 @@ model Account {
   balanceHistory      AccountBalanceEvent[]
   transactions        Transaction[]
   contributionTargets FinancialProfileContribution[]
+  rentalIncomeStreams FinancialProfileIncome[]
 
   @@index([userId])
 }
@@ -341,10 +342,17 @@ model FinancialProfileIncome {
   label        String?
   annualAmount Decimal @db.Decimal(14, 2)
   frequency    String?
+  // For a rental stream only: the property account the rent comes from, so the
+  // projection can stop it when the property is sold. SetNull because accounts
+  // are archived, not deleted — this fires only on a hard delete, where losing
+  // the link beats losing the income row.
+  propertyAccountId String?
 
-  profile FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile         FinancialProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  propertyAccount Account?         @relation(fields: [propertyAccountId], references: [id], onDelete: SetNull)
 
   @@index([profileId])
+  @@index([propertyAccountId])
 }
 
 // A planned annual contribution to one account, inside a profile version.

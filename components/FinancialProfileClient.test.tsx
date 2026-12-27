@@ -27,7 +27,7 @@ function profile(overrides: Partial<FinancialProfile> = {}): FinancialProfile {
     inflationPct: 2.5,
     filingStatus: "single",
     employerMatch: { matchPct: 50, limitPct: 6 },
-    incomeStreams: [{ kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly" }],
+    incomeStreams: [{ kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: null }],
     contributionTargets: [{ accountId: "acct-roth", annualAmount: 7000 }],
     ...overrides,
   };
@@ -67,7 +67,7 @@ async function fillRequired() {
 
 describe("FinancialProfileClient — before the first save", () => {
   it("says the profile hasn't been saved and leaves the assumptions blank", () => {
-    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[ROTH]} properties={[]} />);
     expect(screen.getByText("Not saved yet")).toBeInTheDocument();
     expect(screen.getByLabelText("Expected real return")).toHaveValue("");
     expect(screen.getByLabelText("Safe withdrawal rate")).toHaveValue("");
@@ -75,13 +75,13 @@ describe("FinancialProfileClient — before the first save", () => {
   });
 
   it("starts with one salary row", () => {
-    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[]} />);
+    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[]} properties={[]} />);
     expect(screen.getByLabelText("Income 1 type")).toHaveValue("salary");
   });
 
   it("shows field errors and does not send when a required field is blank", async () => {
     const spy = mockFetch({ ok: true, body: {} });
-    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[]} />);
+    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[]} properties={[]} />);
     await submit();
     expect(screen.getAllByText("Required.").length).toBeGreaterThanOrEqual(5);
     expect(screen.getByLabelText("Current age")).toHaveAttribute("aria-invalid", "true");
@@ -90,7 +90,7 @@ describe("FinancialProfileClient — before the first save", () => {
 
   it("sends the parsed profile and reports the new version", async () => {
     const spy = mockFetch({ ok: true, body: { ok: true, data: { profile: profile({ version: 1 }), changed: true } } });
-    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[ROTH]} properties={[]} />);
     await fillRequired();
     await userEvent.type(screen.getByLabelText("Income 1 annual amount"), "90,000");
     await submit();
@@ -108,7 +108,7 @@ describe("FinancialProfileClient — before the first save", () => {
       inflationPct: 2.5,
       filingStatus: null,
       employerMatch: null,
-      incomeStreams: [{ kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly" }],
+      incomeStreams: [{ kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: null }],
       contributionTargets: [],
     });
     expect(await screen.findByText("Saved as version 1.")).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("FinancialProfileClient — before the first save", () => {
 
   it("asks for the other half of a half-filled employer match", async () => {
     const spy = mockFetch({ ok: true, body: {} });
-    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[]} />);
+    render(<FinancialProfileClient initialProfile={null} initialAge={null} accounts={[]} properties={[]} />);
     await fillRequired();
     await userEvent.type(screen.getByLabelText("Income 1 annual amount"), "90000");
     await userEvent.type(screen.getByLabelText("Employer match (% of your contributions)"), "50");
@@ -129,7 +129,7 @@ describe("FinancialProfileClient — before the first save", () => {
 
 describe("FinancialProfileClient — editing a saved profile", () => {
   it("pre-fills every field, with the derived age rather than the stored one", () => {
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />);
     expect(screen.getByLabelText("Current age")).toHaveValue("35");
     expect(screen.getByLabelText("Target retirement age")).toHaveValue("50");
     expect(screen.getByLabelText("Filing status")).toHaveValue("single");
@@ -140,9 +140,31 @@ describe("FinancialProfileClient — editing a saved profile", () => {
     expect(screen.getByText(/^Version 3 · saved/)).toBeInTheDocument();
   });
 
+  it("pre-fills a rental link and sends it back unchanged", async () => {
+    const rental = {
+      kind: "rental" as const, label: "Rental duplex", annualAmount: 18000, frequency: "monthly" as const,
+      propertyAccountId: "acct-duplex",
+    };
+    // No employer match: a match needs a salary stream, and this profile has only rent.
+    const saved = profile({ incomeStreams: [rental], employerMatch: null });
+    const spy = mockFetch({ ok: true, body: { ok: true, data: { profile: saved, changed: false } } });
+    render(
+      <FinancialProfileClient
+        initialProfile={saved}
+        initialAge={35}
+        accounts={[ROTH]}
+        properties={[{ id: "acct-duplex", name: "Rental duplex", archived: false, eligible: true }]}
+      />,
+    );
+    expect(screen.getByLabelText("Income 1 property")).toHaveValue("acct-duplex");
+    await submit();
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).incomeStreams).toEqual([rental]);
+  });
+
   it("says so when a save changed nothing", async () => {
     mockFetch({ ok: true, body: { ok: true, data: { profile: profile(), changed: false } } });
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />);
     await submit();
     expect(await screen.findByText("No changes to save.")).toBeInTheDocument();
   });
@@ -159,7 +181,7 @@ describe("FinancialProfileClient — editing a saved profile", () => {
         },
       },
     });
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />);
     await submit();
     expect(screen.getByLabelText("Contribution 1 account")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getAllByText("Choose one of your accounts.").length).toBeGreaterThanOrEqual(1);
@@ -167,7 +189,7 @@ describe("FinancialProfileClient — editing a saved profile", () => {
 
   it("reports a network failure", async () => {
     mockFetch(new Error("offline"));
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />);
     await submit();
     expect(await screen.findByText("Network error.")).toBeInTheDocument();
   });
@@ -189,7 +211,7 @@ describe("FinancialProfileClient — the age across time", () => {
   it("sends the age as of the save, not as of the render, when the field is untouched", async () => {
     const spy = mockFetch({ ok: true, body: { ok: true, data: { profile: profile(), changed: false } } });
     // Saved at 34 on 2025-06-15; rendered on 2026-06-14, so the field says 34.
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={34} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={34} accounts={[ROTH]} properties={[]} />);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-16T12:00:00.000Z"));
     await submit();
@@ -198,7 +220,7 @@ describe("FinancialProfileClient — the age across time", () => {
 
   it("sends the typed age when the user changes it", async () => {
     const spy = mockFetch({ ok: true, body: { ok: true, data: { profile: profile(), changed: true } } });
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />);
     await userEvent.clear(screen.getByLabelText("Current age"));
     await userEvent.type(screen.getByLabelText("Current age"), "40");
     await submit();
@@ -212,14 +234,14 @@ describe("FinancialProfileClient — server render", () => {
   // React does not patch it on hydration.
   it("leaves the saved date out of the server HTML", () => {
     const html = renderToString(
-      <FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />,
+      <FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />,
     );
     expect(html).toContain("Version 3");
     expect(html).not.toMatch(/Jun 1[45], 2025/);
   });
 
   it("shows the saved date once mounted in the browser", () => {
-    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} />);
+    render(<FinancialProfileClient initialProfile={profile()} initialAge={35} accounts={[ROTH]} properties={[]} />);
     expect(screen.getByText(/^Version 3 · saved Jun 1[45], 2025$/)).toBeInTheDocument();
   });
 });

@@ -13,6 +13,7 @@ import type {
   IncomeKind,
   IncomeStream,
   PayFrequency,
+  PropertyAccountOption,
 } from "./types";
 import { getBucketForType } from "./account-utils";
 import { roundToCent } from "./money";
@@ -138,6 +139,40 @@ export function contributionAccountOptions(
   ];
 }
 
+// What a rental stream can be tied to. Held to `property` rather than the whole
+// real-estate bucket, because rent comes from a property you own and a
+// mortgage is a debt, not a source of income.
+export function isRentalPropertyEligible(type: AccountType): boolean {
+  return type === "property";
+}
+
+/**
+ * The properties the rental-income editor shows: active ones, plus every
+ * account the current version links a stream to — archived or re-typed since —
+ * so each saved row renders as the account it holds (the same reasoning as
+ * contributionAccountOptions). An archived property nobody links to is a sold
+ * house and isn't offered; one that is linked is how the stream reads
+ * "(removed)".
+ */
+export function propertyAccountOptions(
+  active: Account[],
+  archived: Account[],
+  referenced: Set<string>,
+): PropertyAccountOption[] {
+  const option = (a: Account, isArchived: boolean): PropertyAccountOption => ({
+    id: a.id,
+    name: a.name,
+    archived: isArchived,
+    eligible: isRentalPropertyEligible(a.type),
+  });
+  return [
+    ...active
+      .filter((a) => isRentalPropertyEligible(a.type) || referenced.has(a.id))
+      .map((a) => option(a, false)),
+    ...archived.filter((a) => referenced.has(a.id)).map((a) => option(a, true)),
+  ];
+}
+
 // Milliseconds since the start of the instant's UTC month — comparable across
 // years for the same month, which is what an anniversary check needs.
 function sinceMonthStart(d: Date): number {
@@ -193,7 +228,7 @@ function canonical(input: FinancialProfileInput): string {
     input.inflationPct,
     input.filingStatus,
     input.employerMatch && [input.employerMatch.matchPct, input.employerMatch.limitPct],
-    input.incomeStreams.map((s) => [s.kind, s.label, s.annualAmount, s.frequency]),
+    input.incomeStreams.map((s) => [s.kind, s.label, s.annualAmount, s.frequency, s.propertyAccountId ?? null]),
     input.contributionTargets.map((c) => [c.accountId, c.annualAmount]),
   ]);
 }

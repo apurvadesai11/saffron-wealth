@@ -226,6 +226,9 @@ export interface IncomeStream {
   label: string | null;
   annualAmount: number; // gross, before tax
   frequency: PayFrequency | null;
+  // A rental stream's property account, so the rent can stop when the property
+  // goes. Null for every other kind, and for rent not tied to a property.
+  propertyAccountId: string | null;
 }
 
 // The employer matches `matchPct`% of the user's contributions, up to
@@ -248,6 +251,17 @@ export interface ContributionAccountOption {
   id: string;
   name: string;
   type: AccountType;
+  archived: boolean;
+  eligible: boolean;
+}
+
+// A property account the rental-income editor can link a stream to. Built by
+// propertyAccountOptions(); `eligible` is false for an account named by a
+// saved link that has since been re-typed out of `property` — shown so the row
+// can be seen and fixed, never offered for a new link.
+export interface PropertyAccountOption {
+  id: string;
+  name: string;
   archived: boolean;
   eligible: boolean;
 }
