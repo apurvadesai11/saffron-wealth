@@ -1,3 +1,5 @@
+import type { NetWorthPoint } from './net-worth-history';
+
 // Budget period — v1 only exposes 'monthly' in the UI, but the data model
 // supports non-monthly periods so quarterly/semi-annual/annual budgets can be
 // added in a future release without a schema migration.
@@ -404,6 +406,41 @@ export interface FireLevers {
 // history to build on; otherwise it says which one is missing.
 export type FirePageState =
   | { state: 'ready'; inputs: FireInputs }
+  | { state: 'no-profile' }
+  | { state: 'no-spending' };
+
+// A property the projection grows by its own rate. `appreciationRatePct` is
+// nominal and as stored (3 means 3%); null means the owner hasn't set one.
+export interface ProjectionProperty {
+  id: string;
+  name: string;
+  value: number;
+  appreciationRatePct: number | null;
+}
+
+// One rental income stream, as the assumptions panel lists it. `counted` is
+// false when the linked property has been archived, so the rent has stopped.
+export interface ProjectionRentalStream {
+  label: string | null;
+  annualAmount: number;
+  propertyName: string | null; // null when the stream is unlinked
+  counted: boolean;
+}
+
+// Everything the net worth projection page starts from. Dollars are today's;
+// `investable + Σ properties + otherNonInvestable` is the Net Worth card.
+export interface ProjectionInputs {
+  fire: FireInputs; // already excludes rent from archived properties
+  rentalIncome: number; // gross annual, counted rental streams only
+  rentalStreams: ProjectionRentalStream[];
+  properties: ProjectionProperty[]; // active, not hidden, type `property`
+  otherNonInvestable: number; // netWorth − investable − Σ property values
+  startYear: number; // asOf's local calendar year
+  actualSeries: NetWorthPoint[];
+}
+
+export type ProjectionPageState =
+  | { state: 'ready'; inputs: ProjectionInputs }
   | { state: 'no-profile' }
   | { state: 'no-spending' };
 
