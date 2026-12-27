@@ -75,6 +75,32 @@ test.describe("Financial Profile page", () => {
     await expect(page.getByRole("status")).toHaveText("No changes to save.");
   });
 
+  test("links a rental stream to a property, and the link survives a reload", async ({
+    page,
+    authedUser,
+  }) => {
+    const propertyName = `E2E Rental duplex ${Date.now()}`;
+    const property = await createAccount(authedUser.id, {
+      name: propertyName, type: "property", institution: null, balance: 400000,
+    });
+    accountId = property.id;
+
+    await page.goto("/financial-profile");
+    await page.getByLabel("Current age").fill("40");
+    await page.getByLabel("Target retirement age").fill("60");
+    await page.getByLabel("Income 1 type").selectOption("rental");
+    await page.getByLabel("Income 1 annual amount").fill("12000");
+    await page.getByLabel("Income 1 property").selectOption({ label: propertyName });
+    await page.getByLabel("Expected real return").fill("5");
+    await page.getByLabel("Safe withdrawal rate").fill("4");
+    await page.getByLabel("Inflation").fill("2.5");
+    await saveAndReadVersion(page);
+
+    await page.reload();
+    await expect(page.getByLabel("Income 1 type")).toHaveValue("rental");
+    await expect(page.getByLabel("Income 1 property")).toHaveValue(property.id);
+  });
+
   test("shows field errors without saving when a required field is blank", async ({
     page,
     authedUser,

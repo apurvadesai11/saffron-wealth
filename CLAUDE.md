@@ -51,7 +51,7 @@ The app is intended to grow into an integrated personal-wealth platform:
 - Investment tracking
 - Real estate tracking
 - Loan tracking
-- Net worth projections
+- Net worth projections (shipped; see below)
 - FIRE calculator
 - Retirement planning
 
@@ -103,13 +103,16 @@ User-visible v1 capabilities:
   Restore action. "Hide from Net Worth" keeps an account in its bucket (with a
   closed-eye icon) but out of every total and the chart's whole history.
   Sections collapse from their headings, and accounts reorder within a section
-  by drag-and-drop (`Account.sortOrder`, saved by `PUT /api/accounts/order`).
+  by drag-and-drop (`Account.sortOrder`, saved by `PUT /api/accounts/order`). A property
+  carries an optional nominal appreciation rate (`Account.appreciationRatePct`, %/yr),
+  edited in the account modal and read by the projections page.
 - **Financial Profile** screen (`/financial-profile`, persisted, append-only
   versions) — income as typed streams (salary, bonus, RSUs, ESPP, rental, …),
   current and target retirement age, real return / safe withdrawal / inflation
   assumptions, and optionally filing status, employer match, and per-account
-  contribution targets. Read by the FIRE calculator (roadmap #4); projections
-  (#3) and retirement planning (#6) are the next consumers.
+  contribution targets. A rental stream can name the property it comes from
+  (`propertyAccountId`). Read by the FIRE calculator (roadmap #4) and the projections page
+  (#3); retirement planning (#6) is the next consumer.
 - **FIRE Calculator** screen (`/fire`, read-only, nothing persisted) — years to
   financial independence and Coast FI as a spread: the user's plan replayed
   against every rolling stretch of US stock/bond history since 1871, reported
@@ -118,6 +121,13 @@ User-visible v1 capabilities:
   history, with sliders for savings rate, tax rate, nominal return, inflation,
   withdrawal rate and stock allocation, an assumptions panel, and Reset to
   defaults. See "Architecture: FIRE calculator".
+- **Net Worth Projections** screen (`/projections`, read-only, nothing persisted) —
+  net worth 100 calendar years out in three deterministic scenarios (declared real
+  return -2 / 0 / +2 points), as a chart that continues from the actual history or as a
+  year-by-year table, with a scenario summary, an assumptions panel and four levers
+  (real return, spending, tax rate, retirement age). Properties grow at their own
+  appreciation rate, rental income runs until its property is archived, and the page says
+  whether and when the money runs out. See "Architecture: Net worth projections".
 - **Profile** screen — name/email edit, password change, avatar upload, single
   & global sign-out.
 - **Authentication** — full email/password + Google OAuth sign-in, password
@@ -144,12 +154,15 @@ From the PRD:
 | Audit events                           | ✅ Postgres | `AuthEvent`                                        |
 | Profile pictures                       | ✅ Vercel Blob (prod) / `public/uploads/avatars` (dev) | `lib/auth/picture-storage.ts` |
 | **Accounts**                            | ✅ Postgres | `Account` model (soft-deleted via `archivedAt`) — `lib/accounts.ts` |
+| **Property appreciation rate**          | ✅ Postgres | `Account.appreciationRatePct` (`Decimal(5,2)?`, nominal %/yr, `property` accounts only; cleared when the type changes away) |
+| **Rental stream → property link**       | ✅ Postgres | `FinancialProfileIncome.propertyAccountId` (nullable, `onDelete: SetNull`) |
 | **Account balance history**             | ✅ Postgres | `AccountBalanceEvent` — append-only; `asOf` (the balance's own date) + `recordedAt` (write time). Backfilled by the Monarch balance-history import; drives the Net Worth chart via `lib/net-worth-history.ts` |
 | **Financial profile**                   | ✅ Postgres | `FinancialProfile` + `FinancialProfileIncome` + `FinancialProfileContribution` — append-only versions, `lib/financial-profile.ts` |
 | **Categories**                         | ✅ Postgres | `Category` (soft-deleted via `archivedAt`) — `lib/categories.ts` |
 | **Transactions**                       | ✅ Postgres | `Transaction` — `lib/transactions.ts`              |
 | **Budgets**                            | ✅ Postgres | `Budget` — `lib/budgets.ts`                        |
 | **FIRE calculator levers**             | ❌ In-memory | React state in `FireCalculatorClient` — the page is read-only; overrides are ephemeral by design |
+| **Projection levers**                  | ❌ In-memory | React state in `ProjectionsClient` — read-only page, ephemeral like the FIRE levers |
 | **Alert dismissals**                   | ❌ In-memory | React state in `AppProvider` — resets on reload, low-stakes (just re-shows a dismissed alert) |
 
 Net Worth Phase 1 + Phase 2a (this) cover all first-class financial data —
@@ -204,6 +217,7 @@ app/
     net-worth/page.tsx     Net Worth summary + account management (RSC; real Postgres).
                             The landing page: next.config.ts redirects / here
     financial-profile/page.tsx  Financial Profile (RSC; current version + account options → client form)
+    projections/page.tsx   Net worth projections (RSC; accounts + balance events + full history → buildProjectionInputs → client). Read-only, no API route
     fire/page.tsx          FIRE calculator (RSC; full history → buildFireInputs → client). Read-only, no API route
     profile/page.tsx       Account / password / picture / sessions
   (auth)/                  Unauthed route group
@@ -245,7 +259,9 @@ components/
   AccountRow.tsx, AccountEditModal.tsx
   FinancialProfileClient.tsx, IncomeStreamsEditor.tsx, ContributionTargetsEditor.tsx
   FireCalculatorClient.tsx, FireChart.tsx, FireLeverSlider.tsx, FireAssumptions.tsx,
-  FireScenarioTable.tsx
+  FireScenarioTable.tsx, TaxRatePrompt.tsx (shared by FIRE and projections)
+  ProjectionsClient.tsx, ProjectionChart.tsx, ProjectionYearTable.tsx,
+  ProjectionScenarioTable.tsx, ProjectionAssumptions.tsx
   ThemeSelector.tsx                   Light / System / Dark control on the profile page
   *.test.tsx                          RTL unit tests colocated with each component
   __tests__/test-utils.tsx            renderWithApp + category fixtures
@@ -275,6 +291,10 @@ lib/
   fire-levers.ts           Pure: default levers, FI / Coast FI numbers, savings-rate coupling — the
                             percent → fraction boundary
   fire-simulation.ts       Pure: blend, recentre, historical windows, scenarios, chart bands (fractions, real $)
+  projection.ts            Pure: one scenario's year-by-year path, run-out detection (fractions, real $)
+  projection-levers.ts     Pure: default levers, scenario returns, real appreciation, runScenarios — the
+                            percent → fraction boundary
+  projection-inputs.ts     Pure: buildProjectionInputs → ProjectionPageState
   market-history-data.ts   Generated: ANNUAL_REAL_RETURNS (1871 on) + MARKET_HISTORY_SOURCE — client-safe
   cpi-data.ts              Generated: MONTHLY_CPI (1970-01 on) — imported by the fire page only
   db-errors.ts             InvalidReferenceError — cross-user FK reference caught by query layers
@@ -299,6 +319,7 @@ docs/saffron-wealth-net-worth-phase1-plan.md   Net Worth Phase 1 plan (Accounts 
 docs/saffron-wealth-net-worth-phase2-3-plan.md Phase 2b (Monarch import) + Phase 3 (graph) — shipped; v2 records the validated export schemas and 15 build-time rulings
 docs/saffron-wealth-financial-profile-plan.md  Financial Profile (roadmap #1) — shipped
 docs/saffron-wealth-fire-calculator-plan.md  FIRE calculator (roadmap #4) — shipped
+docs/saffron-wealth-net-worth-projections-plan.md  Net worth projections (roadmap #3) — shipped
 scripts/fetch-blocklist.mjs   Refreshes lib/auth/blocklist-data.ts
 scripts/build-market-history.py  Shiller ie_data.xls → lib/market-history-data.ts + lib/cpi-data.ts (see "Architecture: FIRE calculator")
 .githooks/pre-push         Runs lint + typecheck + unit tests before every push
@@ -632,6 +653,14 @@ says "adjusted by you (you entered X%)" with the slider marked modified. Pinned 
 (`grossIncome <= 0`) skips the prompt: `defaultLevers` sets the tax rate to 0 and
 its slider is disabled.
 
+**Rental income ends with its property.** A rental stream can name a `property` account
+(`propertyAccountId`). `isRentalStreamCounted` (`lib/fire-inputs.ts`) drops it from
+gross income, cash income (so the derived tax rate doesn't compare the bank with rent
+that stopped) and the projection's retired contribution once that account is
+*archived*; an unlinked stream is perpetual, and hiding a property does not stop its
+rent. The rule lives in `buildFireInputs` so FIRE and projections agree about the same
+working year (decision 0019).
+
 **Dates.** Month keys are `"YYYY-MM"` sliced from `"YYYY-MM-DD"` transaction
 dates, never built from a `Date`; `asOf`'s month comes from its local fields
 (decision 0010).
@@ -656,6 +685,57 @@ log space; complete windows only; accumulation only),
 one-offs amortized), `0017-fire-savings-from-profile-income.md` (savings from
 profile gross income and a tax rate pre-filled from the bank), all in
 `docs/decisions/`.
+
+### Architecture: Net worth projections (`lib/projection*.ts`, `components/Projection*.tsx`)
+
+Roadmap #3; plan `docs/saffron-wealth-net-worth-projections-plan.md`. **Read-only:** no
+API route, nothing derived is persisted. The two columns it added (the property
+appreciation rate and the rental stream's property link) are edited on the Net Worth and
+Financial Profile pages.
+
+**Data flow.** `app/(app)/projections/page.tsx` is an async RSC like the FIRE page: the
+current profile, active and archived accounts, the balance events and the **full**
+transaction history. `buildProjectionInputs` (`lib/projection-inputs.ts`, pure) calls
+`buildFireInputs` and adds what FIRE doesn't need — the properties with their
+appreciation rates, the rental streams (counted or not), the non-investable balance, and
+the actual net-worth series (the page computes the Net Worth chart's own with
+`computeNetWorthSeries` and passes it in). It
+returns `no-profile`, `no-spending` or `ready`. The client runs `runScenarios` in
+`useMemo` on every lever change. `lib/cpi-data.ts` is imported by the page only, as on FIRE.
+
+**Deterministic, 100 calendar years, real dollars** (decision 0018). Conservative / Base /
+Optimistic are the real-return lever -2 / 0 / +2 points (`SCENARIO_SPREAD_PCT`); nothing
+else differs between them. Working years use FIRE's contribution (`yearlyContribution`,
+shared in `lib/fire-levers.ts`; FIRE's `annualContribution` wraps it) and mid-year step; from the retirement age the
+yearly change is counted rent after tax minus spending. Year 0 equals the Net Worth card
+(pinned in `lib/projection-inputs.test.ts`). Properties grow at the stored nominal rate
+deflated by the profile's inflation (`realAppreciation`); a rate below inflation is a
+negative real rate and is not clamped; no rate means flat. Loans are flat. The investable
+portfolio is floored at 0 only in a year whose contribution is negative (spending went
+unmet); the first such year is "runs out in YYYY (age N)". A negative balance with a
+contribution of 0 or more (card debt above the liquid accounts) is carried as debt, not
+floored.
+
+**The percent/fraction boundary is `lib/projection-levers.ts`.** Levers, the stored
+appreciation rate and everything displayed are percents; `lib/projection.ts` takes
+fractions. As on FIRE, a component that divides by 100 itself is how a unit bug gets in.
+
+**Same tax gate as FIRE.** `TaxRatePrompt` is the one component for both pages. A
+submitted rate joins this page's `defaults` (so Reset keeps it) and is not shared with the
+FIRE page.
+
+**Chart.** `ProjectionChart` is hand-rolled SVG on `NetWorthChart`'s scale helpers, linear
+axis (a log axis cannot show 0, where a run-out lands). Index k plots at the fractional
+year of `asOf` plus k so actual history joins the projection at today; the year table
+labels row k as `startYear + k`.
+
+**Decisions:** `0018-net-worth-projections-deterministic-100-years.md`,
+`0019-rental-income-ends-with-its-property.md`.
+
+**A linked account that stops being a property.** The editor lists the link flagged "no
+longer a property" and `buildFireInputs` still counts it (the account is active), but
+`saveFinancialProfile` refuses a save that still carries it, as for an ineligible
+contribution target; the user unlinks it first.
 
 ### Auth subsystem (`lib/auth/`)
 
@@ -739,8 +819,8 @@ Two test runners, three scopes:
 
   Files: `e2e/smoke.spec.ts` (app shell, nav, alerts popover, transaction
   filters, budget editing, transaction persistence across a reload);
-  `e2e/net-worth.spec.ts` (account add/edit/delete); `e2e/financial-profile.spec.ts`
-  (save, reload, versioning, unchanged-save no-op); `e2e/fire.spec.ts` (tax
+  `e2e/net-worth.spec.ts` (account add/edit/delete, a property's appreciation rate surviving a reload); `e2e/financial-profile.spec.ts`
+  (save, reload, versioning, unchanged-save no-op, a rental stream's property link surviving a reload); `e2e/projections.spec.ts` (tax prompt, today's net worth and three scenario rows, a row for this year + 100 in the Table tab, the rental stream counted while its property is owned and "not counted" once archived, Reset to defaults); `e2e/fire.spec.ts` (tax
   prompt, FI number moving with the withdrawal-rate slider, Coast FI tab, reset
   keeping the entered tax rate — seeded with an RSU-only profile so the prompt is always shown, whatever today's
   date is relative to the fixed fixture dates); `e2e/auth-middleware.spec.ts`
@@ -748,7 +828,7 @@ Two test runners, three scopes:
   layout); `e2e/theme.spec.ts` (OS default, explicit override, and the
   server-rendered `data-theme` after a reload).
 
-  `e2e/visual.spec.ts` is different: full-page screenshots of every screen in
+  `e2e/visual.spec.ts` is different: full-page screenshots of every screen (projections in both views) in
   both themes, compared against **local, uncommitted** baselines (font
   rendering differs between macOS and CI Linux). It's skipped unless `VISUAL`
   is set. Use it as a gate for changes meant to be visually neutral: on the base

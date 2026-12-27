@@ -1,6 +1,6 @@
 "use client";
 
-import type { IncomeKind, IncomeStream, PayFrequency } from "@/lib/types";
+import type { IncomeKind, IncomeStream, PayFrequency, PropertyAccountOption } from "@/lib/types";
 import {
   DEFAULT_FREQUENCY_BY_KIND,
   INCOME_KINDS,
@@ -20,6 +20,8 @@ export interface IncomeDraft {
   label: string;
   annualAmount: string;
   frequency: PayFrequency | "";
+  // A property account id, or "" for none. Only meaningful on a rental row.
+  propertyAccountId: string;
 }
 
 // Row identity for React. Never rendered, so the server and the browser
@@ -31,7 +33,7 @@ function rowKey(): string {
 }
 
 export function newIncomeDraft(kind: IncomeKind = "salary"): IncomeDraft {
-  return { key: rowKey(), kind, label: "", annualAmount: "", frequency: DEFAULT_FREQUENCY_BY_KIND[kind] ?? "" };
+  return { key: rowKey(), kind, label: "", annualAmount: "", frequency: DEFAULT_FREQUENCY_BY_KIND[kind] ?? "", propertyAccountId: "" };
 }
 
 export function incomeDraftFrom(stream: IncomeStream): IncomeDraft {
@@ -41,6 +43,7 @@ export function incomeDraftFrom(stream: IncomeStream): IncomeDraft {
     label: stream.label ?? "",
     annualAmount: String(stream.annualAmount),
     frequency: stream.frequency ?? "",
+    propertyAccountId: stream.propertyAccountId ?? "",
   };
 }
 
@@ -50,13 +53,22 @@ const controlClass =
   "w-full border border-line rounded-lg px-3 py-2 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent-ring";
 const errorClass = "text-xs text-danger-muted mt-1.5";
 
+function propertyLabel(p: PropertyAccountOption): string {
+  const notes = [p.archived ? "removed" : null, p.eligible ? null : "no longer a property"].filter(
+    (n): n is string => n !== null,
+  );
+  return notes.length > 0 ? `${p.name} (${notes.join(", ")})` : p.name;
+}
+
 interface Props {
   rows: IncomeDraft[];
+  // Built by propertyAccountOptions() in lib/financial-profile-utils.ts.
+  properties: PropertyAccountOption[];
   errors: Record<string, string>;
   onChange: (rows: IncomeDraft[]) => void;
 }
 
-export default function IncomeStreamsEditor({ rows, errors, onChange }: Props) {
+export default function IncomeStreamsEditor({ rows, properties, errors, onChange }: Props) {
   function update(index: number, patch: Partial<IncomeDraft>) {
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
@@ -66,7 +78,13 @@ export default function IncomeStreamsEditor({ rows, errors, onChange }: Props) {
     // Carry the frequency along only while it is still the old kind's default
     // — a frequency the user chose is theirs.
     const untouched = row.frequency === "" || row.frequency === DEFAULT_FREQUENCY_BY_KIND[row.kind];
-    update(index, untouched ? { kind, frequency: DEFAULT_FREQUENCY_BY_KIND[kind] ?? "" } : { kind });
+    // A link only means something on a rental row, so leaving rental drops it
+    // rather than hiding a value the row would still send.
+    const link = kind === "rental" ? {} : { propertyAccountId: "" };
+    update(
+      index,
+      untouched ? { kind, frequency: DEFAULT_FREQUENCY_BY_KIND[kind] ?? "", ...link } : { kind, ...link },
+    );
   }
 
   const total = totalAnnualIncome(
@@ -156,6 +174,37 @@ export default function IncomeStreamsEditor({ rows, errors, onChange }: Props) {
               </select>
               {err("frequency") && <p className={errorClass}>{err("frequency")}</p>}
             </div>
+            {row.kind === "rental" && (
+              <div className="sm:col-span-12">
+                <p aria-hidden="true" className="text-xs text-fg-faint mb-1">
+                  Property
+                </p>
+                <select
+                  aria-label={`Income ${n} property`}
+                  aria-invalid={err("propertyAccountId") ? true : undefined}
+                  data-state={
+                    properties.find((p) => p.id === row.propertyAccountId)?.eligible === false
+                      ? "ineligible"
+                      : undefined
+                  }
+                  value={row.propertyAccountId}
+                  onChange={(e) => update(i, { propertyAccountId: e.target.value })}
+                  className={controlClass}
+                >
+                  <option value="">None (counts indefinitely)</option>
+                  {/* Eligible properties, plus the one this row already holds —
+                      the only way a removed or re-typed account appears. */}
+                  {properties
+                    .filter((p) => p.id === row.propertyAccountId || (p.eligible && !p.archived))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {propertyLabel(p)}
+                      </option>
+                    ))}
+                </select>
+                {err("propertyAccountId") && <p className={errorClass}>{err("propertyAccountId")}</p>}
+              </div>
+            )}
             <div className="sm:col-span-1 flex sm:justify-end">
               <button
                 type="button"

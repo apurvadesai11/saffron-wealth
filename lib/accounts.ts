@@ -5,6 +5,8 @@ import { Prisma, type PrismaClient, type Account as PrismaAccount } from "@prism
 import { prisma } from "./prisma";
 import { guessAccountType } from "./monarch-transform";
 import { getBucketForType, isLiability } from "./account-utils";
+import { APPRECIATION_RATE_PROPERTY_ONLY } from "./account-validation";
+import { InvalidFieldError } from "./db-errors";
 import type { Account, AccountInput, AccountPatch, AccountType } from "./types";
 // Account.balanceAsOf and AccountBalanceEvent.asOf must land on the exact
 // calendar day a CSV row names; see lib/date-utils.ts.
@@ -28,6 +30,9 @@ function mapAccount(row: PrismaAccount): Account {
     balance: row.balance.toNumber(),
     balanceAsOf: row.balanceAsOf.toISOString(),
     hiddenFromNetWorth: row.hiddenFromNetWorth,
+    // Decimal(5,2) → number for the same reason as balance: a Decimal would
+    // serialize to a JSON string.
+    appreciationRatePct: row.appreciationRatePct?.toNumber() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -55,6 +60,9 @@ export async function listArchivedAccounts(userId: string): Promise<Account[]> {
 }
 
 export async function createAccount(userId: string, input: AccountInput): Promise<Account> {
+  if (typeof input.appreciationRatePct === "number" && input.type !== "property") {
+    throw new InvalidFieldError("appreciationRatePct", APPRECIATION_RATE_PROPERTY_ONLY);
+  }
   const balance = new Prisma.Decimal(input.balance);
   const row = await prisma.$transaction(async (tx) => {
     const created = await tx.account.create({
@@ -64,6 +72,7 @@ export async function createAccount(userId: string, input: AccountInput): Promis
         type: input.type,
         institution: input.institution,
         balance,
+        appreciationRatePct: input.appreciationRatePct ?? null,
       },
     });
     await tx.accountBalanceEvent.create({
@@ -102,6 +111,11 @@ export async function updateAccount(
   // The type this account will have after the patch — what any new balance
   // event has to be signed against.
   const nextType = (patch.type ?? existing.type) as AccountType;
+  // The body parser can only check a rate against a type that arrives in the
+  // same patch; a rate-only patch is checked here, against the stored row.
+  if (typeof patch.appreciationRatePct === "number" && nextType !== "property") {
+    throw new InvalidFieldError("appreciationRatePct", APPRECIATION_RATE_PROPERTY_ONLY);
+  }
   // A bucket-crossing type change is the one edit that SHOULD reinterpret
   // existing history, and it is applied here as an explicit write — which is
   // what lets the read path stay type-independent. See
@@ -109,6 +123,18 @@ export async function updateAccount(
   const bucketCrossed =
     isLiability(getBucketForType(nextType)) !==
     isLiability(getBucketForType(existing.type as AccountType));
+
+  // A rate describes a property, so moving off that type drops it in this same
+  // write rather than leaving a stale rate to resurface if the type is ever
+  // switched back. Setting or changing it writes no balance event: a rate is
+  // an assumption, not a value the account held. undefined means leave as is.
+  let rateUpdate: Prisma.Decimal | null | undefined;
+  if (nextType !== "property") {
+    if (patch.type !== undefined) rateUpdate = null;
+  } else if (patch.appreciationRatePct !== undefined) {
+    rateUpdate =
+      patch.appreciationRatePct === null ? null : new Prisma.Decimal(patch.appreciationRatePct);
+  }
 
   const row = await prisma.$transaction(async (tx) => {
     const updated = await tx.account.update({
@@ -123,6 +149,7 @@ export async function updateAccount(
         ...(patch.hiddenFromNetWorth !== undefined
           ? { hiddenFromNetWorth: patch.hiddenFromNetWorth }
           : {}),
+        ...(rateUpdate !== undefined ? { appreciationRatePct: rateUpdate } : {}),
         ...(balanceChanged
           ? { balance: nextBalance, balanceAsOf: new Date() }
           : {}),

@@ -22,6 +22,7 @@ function account(over: Partial<Account> = {}): Account {
     balance: 1000,
     balanceAsOf: "2026-02-14T00:00:00.000Z",
     hiddenFromNetWorth: false,
+    appreciationRatePct: null,
     createdAt: "2026-02-14T00:00:00.000Z",
     updatedAt: "2026-02-14T00:00:00.000Z",
     ...over,

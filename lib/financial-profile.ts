@@ -7,6 +7,7 @@ import { InvalidReferenceError } from "./db-errors";
 import {
   ageOn,
   isContributionEligible,
+  isRentalPropertyEligible,
   profileInputsEqual,
   toProfileInput,
 } from "./financial-profile-utils";
@@ -15,6 +16,7 @@ import type {
   ContributionTarget,
   FinancialProfile,
   FinancialProfileInput,
+  IncomeStream,
 } from "./types";
 
 const WITH_CHILDREN = {
@@ -47,6 +49,7 @@ function mapProfile(row: ProfileRow): FinancialProfile {
       label: s.label,
       annualAmount: s.annualAmount.toNumber(),
       frequency: s.frequency as FinancialProfile["incomeStreams"][number]["frequency"],
+      propertyAccountId: s.propertyAccountId,
     })),
     contributionTargets: row.contributionTargets.map((c) => ({
       accountId: c.accountId,
@@ -93,6 +96,36 @@ async function assertContributionAccounts(
   });
 }
 
+// Same rule as the contribution targets, for the same reason: ownership, not
+// activity, so a version that links a property archived since can be re-saved.
+// A link to an account that is no longer a property is refused here even
+// though the FIRE page still counts it — the editor flags it, and fixing the
+// row is the save.
+async function assertRentalProperties(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  streams: IncomeStream[],
+): Promise<void> {
+  const linked = streams.flatMap((s) => (s.propertyAccountId ? [s.propertyAccountId] : []));
+  if (linked.length === 0) return;
+  const accounts = await tx.account.findMany({
+    where: { userId, id: { in: linked } },
+    select: { id: true, type: true },
+  });
+  const typeById = new Map(accounts.map((a) => [a.id, a.type as AccountType]));
+  streams.forEach((s, i) => {
+    if (!s.propertyAccountId) return;
+    const field = `incomeStreams.${i}.propertyAccountId`;
+    const type = typeById.get(s.propertyAccountId);
+    if (type === undefined) {
+      throw new InvalidReferenceError(field, "Choose one of your accounts.");
+    }
+    if (!isRentalPropertyEligible(type)) {
+      throw new InvalidReferenceError(field, "Rental income can only be tied to a property account.");
+    }
+  });
+}
+
 /**
  * Save the profile as a new version, or return the current one unchanged when
  * the input says nothing new. `now` is injectable so tests can save "a year
@@ -111,6 +144,7 @@ export async function saveFinancialProfile(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`financial-profile:${userId}`}))`;
 
     await assertContributionAccounts(tx, userId, input.contributionTargets);
+    await assertRentalProperties(tx, userId, input.incomeStreams);
 
     const latestRow = await tx.financialProfile.findFirst({
       where: { userId },
@@ -152,6 +186,7 @@ export async function saveFinancialProfile(
             label: s.label,
             annualAmount: s.annualAmount,
             frequency: s.frequency,
+            propertyAccountId: s.propertyAccountId,
           })),
         },
         contributionTargets: {

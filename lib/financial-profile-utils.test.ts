@@ -11,6 +11,7 @@ import {
   toProfileInput,
   profileInputsEqual,
   contributionAccountOptions,
+  propertyAccountOptions,
 } from "./financial-profile-utils";
 import type { Account, FinancialProfile, FinancialProfileInput } from "./types";
 
@@ -24,8 +25,8 @@ function input(overrides: Partial<FinancialProfileInput> = {}): FinancialProfile
     filingStatus: "single",
     employerMatch: { matchPct: 50, limitPct: 6 },
     incomeStreams: [
-      { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly" },
-      { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly" },
+      { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: null },
+      { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly", propertyAccountId: null },
     ],
     contributionTargets: [{ accountId: "acct_1", annualAmount: 23000 }],
     ...overrides,
@@ -106,6 +107,7 @@ describe("contributionAccountOptions", () => {
       id, name: `Name ${id}`, type, institution: null, balance: 0,
       balanceAsOf: "2026-01-01T00:00:00.000Z",
       hiddenFromNetWorth: false,
+      appreciationRatePct: null,
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     };
@@ -136,6 +138,41 @@ describe("contributionAccountOptions", () => {
       { id: "old", name: "Name old", type: "brokerage", archived: true, eligible: true },
       { id: "gone", name: "Name gone", type: "property", archived: true, eligible: false },
     ]);
+  });
+});
+
+describe("propertyAccountOptions", () => {
+  function account(id: string, type: Account["type"]): Account {
+    return {
+      id, name: `Name ${id}`, type, institution: null, balance: 0,
+      balanceAsOf: "2026-01-01T00:00:00.000Z",
+      hiddenFromNetWorth: false,
+      appreciationRatePct: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+  }
+
+  it("offers active properties and nothing else nobody references", () => {
+    expect(
+      propertyAccountOptions(
+        [account("house", "property"), account("broker", "brokerage")],
+        [account("sold", "property")],
+        new Set(),
+      ),
+    ).toEqual([{ id: "house", name: "Name house", archived: false, eligible: true }]);
+  });
+
+  it("keeps an archived property only when the current version names it", () => {
+    expect(
+      propertyAccountOptions([], [account("sold", "property"), account("older", "property")], new Set(["sold"])),
+    ).toEqual([{ id: "sold", name: "Name sold", archived: true, eligible: true }]);
+  });
+
+  it("keeps a named account that is no longer a property, marked ineligible", () => {
+    expect(
+      propertyAccountOptions([account("broker", "brokerage")], [], new Set(["broker"])),
+    ).toEqual([{ id: "broker", name: "Name broker", archived: false, eligible: false }]);
   });
 });
 
@@ -170,6 +207,17 @@ describe("profileInputsEqual", () => {
     const swapped = input();
     swapped.incomeStreams.reverse();
     expect(profileInputsEqual(input(), swapped)).toBe(false);
+  });
+
+  it("is false when only a rental stream's property link changes", () => {
+    const rental = (propertyAccountId: string | null) =>
+      input({
+        incomeStreams: [
+          { kind: "rental", label: "Rental duplex", annualAmount: 18000, frequency: "monthly", propertyAccountId },
+        ],
+      });
+    expect(profileInputsEqual(rental(null), rental("acct_house"))).toBe(false);
+    expect(profileInputsEqual(rental("acct_house"), rental("acct_house"))).toBe(true);
   });
 
   it("distinguishes no employer match from a match", () => {

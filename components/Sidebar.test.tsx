@@ -17,17 +17,28 @@ function navOutline(): string[] {
 }
 
 describe("Sidebar", () => {
-  it("lists Net Worth first and divides the money pages from the settings pages", () => {
+  it("lists Net Worth first and divides the money pages, the planning pages and the settings pages", () => {
     renderWithApp(<Sidebar />);
     expect(navOutline()).toEqual([
       "Net Worth",
       "Monthly Review",
       "Transactions",
+      "---",
+      "Projections",
       "FIRE",
       "---",
       "Financial Profile",
       "Profile",
     ]);
+  });
+
+  it("links Projections to its page, in the same section as FIRE", () => {
+    renderWithApp(<Sidebar />);
+    expect(
+      within(screen.getByRole("navigation")).getByRole("link", { name: /Projections/ }),
+    ).toHaveAttribute("href", "/projections");
+    const outline = navOutline();
+    expect(outline.indexOf("FIRE") - outline.indexOf("Projections")).toBe(1);
   });
 
   it("links FIRE to the FIRE calculator", () => {

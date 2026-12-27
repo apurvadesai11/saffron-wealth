@@ -418,6 +418,7 @@ describe("chart and summary card agree", () => {
       balance: a.balance,
       balanceAsOf: `${DATE}T00:00:00.000Z`,
       hiddenFromNetWorth: false,
+      appreciationRatePct: null,
       createdAt: `${DATE}T00:00:00.000Z`,
       updatedAt: `${DATE}T00:00:00.000Z`,
     }));
@@ -459,8 +460,8 @@ describe("chart and summary card agree", () => {
   // "-$0.00".
   it("agrees on a portfolio that nets to zero, without -0", () => {
     const accounts: Account[] = [
-      { id: "chk", name: "chk", type: "cash", institution: null, balance: 0.3, balanceAsOf: DATE, hiddenFromNetWorth: false, createdAt: DATE, updatedAt: DATE },
-      { id: "cc", name: "cc", type: "credit_card", institution: null, balance: 0.3, balanceAsOf: DATE, hiddenFromNetWorth: false, createdAt: DATE, updatedAt: DATE },
+      { id: "chk", name: "chk", type: "cash", institution: null, balance: 0.3, balanceAsOf: DATE, hiddenFromNetWorth: false, appreciationRatePct: null, createdAt: DATE, updatedAt: DATE },
+      { id: "cc", name: "cc", type: "credit_card", institution: null, balance: 0.3, balanceAsOf: DATE, hiddenFromNetWorth: false, appreciationRatePct: null, createdAt: DATE, updatedAt: DATE },
     ];
     const points = computeNetWorthSeries(
       [ev("chk", DATE, 0.3), ev("cc", DATE, -0.3)],
@@ -490,8 +491,8 @@ describe("uncategorized accounts are excluded from the series", () => {
 
   it("keeps the chart's last point equal to the card with one uncategorized account present", () => {
     const accounts: Account[] = [
-      { id: "chk", name: "chk", type: "cash", institution: null, balance: 100, balanceAsOf: "2026-02-14", hiddenFromNetWorth: false, createdAt: "2026-02-14", updatedAt: "2026-02-14" },
-      { id: "unk", name: "unk", type: "uncategorized", institution: null, balance: 999, balanceAsOf: "2026-02-14", hiddenFromNetWorth: false, createdAt: "2026-02-14", updatedAt: "2026-02-14" },
+      { id: "chk", name: "chk", type: "cash", institution: null, balance: 100, balanceAsOf: "2026-02-14", hiddenFromNetWorth: false, appreciationRatePct: null, createdAt: "2026-02-14", updatedAt: "2026-02-14" },
+      { id: "unk", name: "unk", type: "uncategorized", institution: null, balance: 999, balanceAsOf: "2026-02-14", hiddenFromNetWorth: false, appreciationRatePct: null, createdAt: "2026-02-14", updatedAt: "2026-02-14" },
     ];
     const points = computeNetWorthSeries(
       [ev("chk", "2026-02-14", 100), ev("unk", "2026-02-14", 999)],
@@ -526,7 +527,7 @@ describe("accounts hidden from net worth are excluded from the series", () => {
   });
 
   it("keeps the chart's last point equal to the card with a hidden account present", () => {
-    const base = { institution: null, balanceAsOf: "2026-02-14", hiddenFromNetWorth: false, createdAt: "2026-02-14", updatedAt: "2026-02-14" };
+    const base = { institution: null, balanceAsOf: "2026-02-14", hiddenFromNetWorth: false, appreciationRatePct: null, createdAt: "2026-02-14", updatedAt: "2026-02-14" };
     const accounts: Account[] = [
       { ...base, id: "chk", name: "chk", type: "cash", balance: 100, hiddenFromNetWorth: false },
       { ...base, id: "card", name: "card", type: "credit_card", balance: 400, hiddenFromNetWorth: true },

@@ -43,8 +43,8 @@ describe("parseFinancialProfileBody — whole body", () => {
         filingStatus: "single",
         employerMatch: { matchPct: 50, limitPct: 6 },
         incomeStreams: [
-          { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly" },
-          { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly" },
+          { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: null },
+          { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly", propertyAccountId: null },
         ],
         contributionTargets: [{ accountId: "acct_1", annualAmount: 23000 }],
       },
@@ -218,6 +218,52 @@ describe("parseFinancialProfileBody — income streams", () => {
       body({ incomeStreams: [{ kind: "salary", label: null, annualAmount: 1, frequency: null }] }),
     );
     expect(r.ok && r.value.incomeStreams[0].frequency).toBeNull();
+  });
+
+  it("keeps a property link on a rental stream", () => {
+    const r = parseFinancialProfileBody(
+      body({
+        incomeStreams: [
+          { kind: "rental", label: "Rental duplex", annualAmount: 18000, frequency: "monthly", propertyAccountId: "acct_house" },
+        ],
+        employerMatch: null,
+      }),
+    );
+    expect(r.ok && r.value.incomeStreams[0].propertyAccountId).toBe("acct_house");
+  });
+
+  it("drops a property link from any other kind of stream", () => {
+    const r = parseFinancialProfileBody(
+      body({
+        incomeStreams: [
+          { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: "acct_house" },
+        ],
+      }),
+    );
+    expect(r.ok && r.value.incomeStreams[0].propertyAccountId).toBeNull();
+  });
+
+  it("reads a missing or blank link as no link", () => {
+    const r = parseFinancialProfileBody(
+      body({
+        incomeStreams: [
+          { kind: "rental", label: null, annualAmount: 1, frequency: null },
+          { kind: "rental", label: null, annualAmount: 1, frequency: null, propertyAccountId: "" },
+          { kind: "rental", label: null, annualAmount: 1, frequency: null, propertyAccountId: null },
+        ],
+        employerMatch: null,
+      }),
+    );
+    expect(r.ok && r.value.incomeStreams.map((s) => s.propertyAccountId)).toEqual([null, null, null]);
+  });
+
+  it("rejects a property link that isn't a string", () => {
+    expect(
+      errorsFor({
+        incomeStreams: [{ kind: "rental", label: null, annualAmount: 1, frequency: null, propertyAccountId: 7 }],
+        employerMatch: null,
+      })["incomeStreams.0.propertyAccountId"],
+    ).toBeDefined();
   });
 
   it("rounds amounts to the cent and rejects ones the column can't hold", () => {

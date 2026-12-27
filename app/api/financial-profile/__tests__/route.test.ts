@@ -46,8 +46,8 @@ function validBody(accountId: string | null, overrides: Partial<FinancialProfile
     filingStatus: "single",
     employerMatch: { matchPct: 50, limitPct: 6 },
     incomeStreams: [
-      { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly" },
-      { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly" },
+      { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: null },
+      { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly", propertyAccountId: null },
     ],
     contributionTargets: accountId ? [{ accountId, annualAmount: 23000 }] : [],
     ...overrides,
@@ -112,8 +112,8 @@ describe("PUT /api/financial-profile — versions", () => {
       filingStatus: "single",
       employerMatch: { matchPct: 50, limitPct: 6 },
       incomeStreams: [
-        { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly" },
-        { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly" },
+        { kind: "salary", label: null, annualAmount: 90000, frequency: "biweekly", propertyAccountId: null },
+        { kind: "rsu", label: "Example Co RSUs", annualAmount: 20000, frequency: "quarterly", propertyAccountId: null },
       ],
       contributionTargets: [{ accountId: account.id, annualAmount: 23000 }],
     });
@@ -208,6 +208,93 @@ describe("PUT /api/financial-profile — contribution targets", () => {
     expect(json.data.profile.contributionTargets).toEqual([
       { accountId: archived.id, annualAmount: 23000 },
     ]);
+  });
+});
+
+function rentalBody(propertyAccountId: string | null) {
+  return validBody(null, {
+    incomeStreams: [
+      { kind: "rental", label: "Rental duplex", annualAmount: 18000, frequency: "monthly", propertyAccountId },
+    ],
+    employerMatch: null,
+  });
+}
+
+describe("PUT /api/financial-profile — rental property links", () => {
+  it("stores a link to the user's property and treats an identical re-save as a no-op", async () => {
+    const user = await signedInUser();
+    const house = await seedAccount(user.id, "property");
+    const first = await put(rentalBody(house.id));
+    expect(first.res.status).toBe(200);
+    expect(first.json.data.profile.incomeStreams[0].propertyAccountId).toBe(house.id);
+
+    const again = await put(rentalBody(house.id));
+    expect(again.json.data.changed).toBe(false);
+    expect(await versionCount(user.id)).toBe(1);
+  });
+
+  it("makes linking an unlinked stream a new version", async () => {
+    const user = await signedInUser();
+    const house = await seedAccount(user.id, "property");
+    await put(rentalBody(null));
+    const { json } = await put(rentalBody(house.id));
+    expect(json.data.changed).toBe(true);
+    expect(json.data.profile.version).toBe(2);
+  });
+
+  it("rejects a link to another user's property", async () => {
+    const other = await seedUser();
+    userIds.push(other.id);
+    const theirs = await seedAccount(other.id, "property");
+    const me = await signedInUser();
+
+    const { res, json } = await put(rentalBody(theirs.id));
+    expect(res.status).toBe(400);
+    expect(json.error.fieldErrors["incomeStreams.0.propertyAccountId"]).toBe("Choose one of your accounts.");
+    expect(await versionCount(me.id)).toBe(0);
+  });
+
+  it("rejects a link to an account that isn't a property", async () => {
+    const user = await signedInUser();
+    const brokerage = await seedAccount(user.id, "brokerage");
+    const { res, json } = await put(rentalBody(brokerage.id));
+    expect(res.status).toBe(400);
+    expect(json.error.fieldErrors["incomeStreams.0.propertyAccountId"]).toMatch(/property account/);
+    expect(await versionCount(user.id)).toBe(0);
+  });
+
+  it("keeps a rental link to an archived property on re-save", async () => {
+    const user = await signedInUser();
+    const house = await seedAccount(user.id, "property");
+    await put(rentalBody(house.id));
+    await prisma.account.update({ where: { id: house.id }, data: { archivedAt: new Date() } });
+
+    const { res, json } = await put(rentalBody(house.id));
+    expect(res.status).toBe(200);
+    expect(json.data.changed).toBe(false);
+    expect(json.data.profile.incomeStreams[0].propertyAccountId).toBe(house.id);
+  });
+
+  it("refuses a link whose account was re-typed away from property since it was saved", async () => {
+    const user = await signedInUser();
+    const house = await seedAccount(user.id, "property");
+    await put(rentalBody(house.id));
+    await prisma.account.update({ where: { id: house.id }, data: { type: "brokerage" } });
+
+    const { res, json } = await put(rentalBody(house.id));
+    expect(res.status).toBe(400);
+    expect(json.error.fieldErrors["incomeStreams.0.propertyAccountId"]).toBeDefined();
+  });
+
+  it("drops the link, not the income row, when the property is hard-deleted", async () => {
+    const user = await signedInUser();
+    const house = await seedAccount(user.id, "property");
+    await put(rentalBody(house.id));
+    await prisma.account.delete({ where: { id: house.id } });
+
+    const profile = await getCurrentFinancialProfile(user.id);
+    expect(profile?.incomeStreams).toHaveLength(1);
+    expect(profile?.incomeStreams[0].propertyAccountId).toBeNull();
   });
 });
 

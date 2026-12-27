@@ -137,6 +137,53 @@ describe("POST /api/accounts", () => {
     expect(body.error.fieldErrors).toHaveProperty("balance");
   });
 
+  it("creates a property with its appreciation rate and returns it", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({
+      method: "POST",
+      csrfToken: "csrf",
+      body: { name: "Rental duplex", type: "property", balance: 300000, appreciationRatePct: 4 },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect((await res.json()).data.account.appreciationRatePct).toBe(4);
+  });
+
+  it("returns a null rate for an account created without one", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({
+      method: "POST",
+      csrfToken: "csrf",
+      body: { name: "Rental duplex", type: "property", balance: 300000 },
+    });
+    const res = await POST(req);
+    expect((await res.json()).data.account.appreciationRatePct).toBeNull();
+  });
+
+  it("rejects a rate on an account that is not a property", async () => {
+    const user = await seedUser();
+    userId = user.id;
+    const { rawToken } = await seedSession(user.id);
+    mocks.sessionToken = rawToken;
+
+    const req = makeRequest({
+      method: "POST",
+      csrfToken: "csrf",
+      body: { name: "Brokerage", type: "brokerage", balance: 1000, appreciationRatePct: 4 },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.fieldErrors).toHaveProperty("appreciationRatePct");
+  });
+
   it("creates an account and exactly one opening balance-history event", async () => {
     const user = await seedUser();
     userId = user.id;

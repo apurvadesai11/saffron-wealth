@@ -2,13 +2,14 @@
 
 A personal-wealth app built on the Boglehead and FIRE philosophy: track what you have, track what you spend, and close the gap between financial intention and real-time awareness. Set monthly budgets, track spending with color-coded progress bars, track net worth across accounts, and get contextual alerts before you overspend.
 
-> **Status:** v0.5 — Monthly Budget, Net Worth (Phases 1–3), the Financial Profile and the FIRE calculator shipped on a production-grade auth foundation. All first-class financial data is persisted to Postgres. The remaining planning features that run on the profile (net worth projections, retirement) are next — see [`docs/ROADMAP.md`](docs/ROADMAP.md).
+> **Status:** v0.6 — Monthly Budget, Net Worth (Phases 1–3), the Financial Profile, the FIRE calculator and net worth projections shipped on a production-grade auth foundation. All first-class financial data is persisted to Postgres. The remaining planning feature that runs on the profile (retirement planning) is next — see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Features
 
 ### Net Worth (shipped)
 - **Total Assets / Total Liabilities / Net Worth** computed only from accounts, never from transactions
 - **12 account types across 5 buckets** — Cash; Investments (Brokerage, RSU, ESPP, HSA); Retirement (Traditional IRA, Roth IRA, 401(k), Roth 401(k)); Real Estate (Property); Debt (Credit Card, Loan/Mortgage)
+- **Appreciation rate on properties** — an optional nominal %/yr on each `property` account; the projections page grows the property at it
 - **Add / edit / delete accounts**, including changing an account's type across the asset↔liability line (which re-signs its existing balance history)
 - **Net-worth-over-time chart** — hand-rolled SVG, range selector for 3M / 6M / YTD / 1Y / 3Y / 5Y / 10Y / MAX
 - **Append-only balance history** — `AccountBalanceEvent` distinguishes `asOf` (the balance's own date) from `recordedAt` (write time), so backfilled history and live edits coexist
@@ -17,7 +18,7 @@ A personal-wealth app built on the Boglehead and FIRE philosophy: track what you
 
 ### Financial Profile (shipped)
 - **Declared planning inputs** on their own page — the numbers projections, the FIRE calculator and retirement planning will run on, instead of each inventing its own form
-- **Income as typed streams** — salary, bonus, RSUs, ESPP, rental, self-employment, interest & dividends, other — each with a gross annual amount and how it's paid
+- **Income as typed streams** — salary, bonus, RSUs, ESPP, rental, self-employment, interest & dividends, other — each with a gross annual amount and how it's paid. A rental stream can name the property it comes from; its rent counts until that property is archived
 - **Current age and target retirement age** — the age is stored as an anchor and advances on its own each year; editing anything else never resets it
 - **Assumptions** — expected real return, safe withdrawal rate, inflation; deliberately no pre-filled defaults
 - **Optional** — filing status, employer match (% of contributions up to % of salary), and annual contribution targets per cash, investment or retirement account
@@ -29,6 +30,12 @@ A personal-wealth app built on the Boglehead and FIRE philosophy: track what you
 - **Pre-filled from what the app already knows** — investable portfolio from your accounts (cash, investments and retirement, less credit-card debt; not your home), spending from your *full* transaction history restated in today's dollars with big one-off purchases spread over their useful life, income from the Financial Profile. The tax rate is estimated from your deposits when the history supports it and asked for otherwise
 - **Every assumption on the page, and sliders for the levers** — savings rate, tax rate, nominal return, inflation, withdrawal rate and stock/bond allocation, with Reset to defaults. Read-only: nothing is saved, and all figures are in today's dollars
 - **Data credit** — historical returns and CPI are from Robert J. Shiller's U.S. stock market data ([shillerdata.com](https://shillerdata.com/)), embedded at build time by `scripts/build-market-history.py`; the spreadsheet itself is not in the repo
+
+### Net Worth Projections (shipped)
+- **100 calendar years from this year, in three scenarios** — Conservative, Base and Optimistic at your declared real return minus 2, plus 0 and plus 2 points. Deterministic compounding rather than historical replay: 100-year windows overlap too heavily for percentile bands to mean anything
+- **Chart and table** — your actual net worth history leads into the projection, and a Table tab gives one row per year with your age beside it. A scenario summary sits below both
+- **Your whole balance sheet** — each property grows at its own appreciation rate (less inflation), loans are held at today's balance, and rental income counts until its property is archived. Earned income stops at your retirement age; after that your spending is drawn down, less rent, and the page says whether and when the portfolio runs out
+- **Levers, not saved** — real return, annual spending, tax rate and retirement age, with Reset to defaults. All figures are in today's dollars
 
 ### Monthly Budget (shipped)
 - **Pre-commitment budgeting** — Set monthly budget targets for income and expense categories
@@ -58,7 +65,7 @@ A personal-wealth app built on the Boglehead and FIRE philosophy: track what you
 
 ### Not yet built
 
-Tracking is in good shape, and the FIRE calculator gives planning its first decades-long answer: when your current plan reaches financial independence. What it can't do yet is draw the portfolio down or project your net worth forward on its own. Notably absent: investment holdings (accounts carry a balance only — no positions, cost basis, or asset allocation, so the calculator takes one stock/bond split for the whole portfolio), loan amortization and payoff dates, net-worth projections, and retirement planning. Sequencing and rationale live in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Tracking is in good shape, and the FIRE calculator gives planning its first decades-long answer: when your current plan reaches financial independence. The projections page carries net worth 100 years forward with a simple drawdown. What it can't do yet is plan the drawdown itself. Notably absent: investment holdings (accounts carry a balance only — no positions, cost basis, or asset allocation, so the calculator takes one stock/bond split for the whole portfolio), loan amortization and payoff dates (loans are held flat in the projection), and retirement planning: Social Security, tax on withdrawals and withdrawal sequencing. Sequencing and rationale live in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Tech Stack
 
@@ -82,7 +89,7 @@ Tracking is in good shape, and the FIRE calculator gives planning its first deca
 
 ### Persistence model
 
-Every first-class domain is persisted in Postgres: users, sessions, OAuth accounts, profile data, password-reset tokens, failed logins, audit events, **accounts, account balance history, categories, transactions, budgets, and financial-profile versions**.
+Every first-class domain is persisted in Postgres: users, sessions, OAuth accounts, profile data, password-reset tokens, failed logins, audit events, **accounts, account balance history, categories, transactions, budgets, and financial-profile versions**. Two nullable columns carry what the projections need: `Account.appreciationRatePct` (set on a property) and `FinancialProfileIncome.propertyAccountId` (the property a rental stream comes from, cleared if that account is deleted). The projection's levers and scenarios are computed live and not stored.
 
 The one exception is **alert dismissals**, which live in React state in `AppProvider` and reset on reload — deliberately, since the cost of losing one is that a dismissed alert re-shows.
 
@@ -103,6 +110,7 @@ app/
     transactions/page.tsx    Transactions list + filters + add form + CSV import
     net-worth/page.tsx       Net worth chart, summary, accounts by bucket (the landing page; / redirects here)
     financial-profile/page.tsx  Declared planning inputs (income, ages, assumptions, savings)
+    projections/page.tsx     Net worth projections (reads accounts, history and the full transaction history server-side; client runs the scenarios)
     fire/page.tsx            FIRE calculator (reads the full history server-side; client runs the replay)
     profile/page.tsx         Account, password, picture, sessions
   (auth)/                    Unauthenticated route group
@@ -123,7 +131,8 @@ components/
   NetWorthClient, NetWorthChart, NetWorthSummaryCards, AccountBucketGroup,
   AccountRow, AccountEditModal, ArchivedAccountsGroup, BalanceHistoryImportModal
   FinancialProfileClient, IncomeStreamsEditor, ContributionTargetsEditor
-  FireCalculatorClient, FireChart, FireLeverSlider, FireAssumptions, FireScenarioTable
+  FireCalculatorClient, FireChart, FireLeverSlider, FireAssumptions, FireScenarioTable, TaxRatePrompt
+  ProjectionsClient, ProjectionChart, ProjectionYearTable, ProjectionScenarioTable, ProjectionAssumptions
   __tests__/                 renderWithApp helper + contrast assertions
   auth/                      AuthCard, GoogleSignInButton, PasswordStrengthHint,
                              ProfilePictureUploader, AvatarFallback, AuthFormError
@@ -144,6 +153,9 @@ lib/
   fire-spending.ts           Spending baseline: CPI restatement, recurrence test, amortized one-offs
   fire-levers.ts             Slider state, FI / Coast FI numbers (the percent→fraction boundary)
   fire-simulation.ts         Historical-window replay, scenarios and chart bands
+  projection.ts              One scenario's year-by-year path and run-out detection
+  projection-levers.ts       Projection levers, scenario returns, real appreciation (the percent→fraction boundary)
+  projection-inputs.ts       Profile + accounts + history → the projections page's inputs
   market-history-data.ts     Generated: annual real stock/bond returns since 1871 (Shiller)
   cpi-data.ts                Generated: monthly CPI since 1970 (server only)
   csv.ts                     papaparse wrapper + header validation
@@ -176,7 +188,7 @@ prisma/
 proxy.ts                     Next.js Edge middleware (cookie shape check + CSRF cookie)
 middleware.ts                Re-exports from proxy.ts
 e2e/                         Playwright tests + worker-scoped auth fixture
-  smoke, net-worth, net-worth-history, monarch-import, financial-profile, fire, auth-middleware,
+  smoke, net-worth, net-worth-history, monarch-import, financial-profile, fire, projections, auth-middleware,
   security-headers, accessibility
 docs/
   decisions/                                    Decision records (one per ruling)
@@ -187,6 +199,7 @@ docs/
   saffron-wealth-net-worth-phase2-3-plan.md     Net Worth Phases 2b & 3 plan
   saffron-wealth-financial-profile-plan.md      Financial Profile plan (roadmap #1)
   saffron-wealth-fire-calculator-plan.md        FIRE calculator plan (roadmap #4)
+  saffron-wealth-net-worth-projections-plan.md  Net worth projections plan (roadmap #3)
 scripts/
   fetch-blocklist.mjs        Refreshes lib/auth/blocklist-data.ts
   build-market-history.py    Shiller spreadsheet → lib/market-history-data.ts + lib/cpi-data.ts
@@ -272,4 +285,5 @@ A pre-push git hook runs `lint`, `typecheck`, and `test` before every push (inst
 - `docs/saffron-wealth-net-worth-phase2-3-plan.md` — Net Worth Phases 2b & 3 (Monarch imports + over-time chart)
 - `docs/saffron-wealth-financial-profile-plan.md` — Financial Profile (declared planning inputs, append-only versions)
 - `docs/saffron-wealth-fire-calculator-plan.md` — FIRE calculator (historical-sequence replay, spending baseline, levers)
+- `docs/saffron-wealth-net-worth-projections-plan.md` — Net worth projections (100-year scenarios, property appreciation, rent linked to its property)
 - `CLAUDE.md` — In-depth architecture, auth subsystem, and conventions for AI coding agents

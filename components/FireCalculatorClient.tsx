@@ -32,20 +32,7 @@ import FireAssumptions, { ALLOCATION_HINT, formatSavingsRate } from "./FireAssum
 import FireChart, { plotEndYear } from "./FireChart";
 import FireLeverSlider from "./FireLeverSlider";
 import FireScenarioTable, { formatYears } from "./FireScenarioTable";
-
-// The tax-rate gate. Nothing else in the page may run before the user has
-// given a rate, so an unusable entry reads as "no rate yet" rather than as 0.
-const TAX_RATE_MIN = 0;
-const TAX_RATE_MAX = 60;
-
-// Null for an empty or unparseable entry and for one outside the allowed
-// range. fire-levers' own grid cleaning would turn NaN into 0, which would
-// quietly open the gate on a rate nobody typed.
-function parseTaxRate(text: string): number | null {
-  if (text.trim() === "") return null;
-  const value = Number(text);
-  return Number.isFinite(value) && value >= TAX_RATE_MIN && value <= TAX_RATE_MAX ? value : null;
-}
+import TaxRatePrompt from "./TaxRatePrompt";
 
 // Percents with up to two decimals and no trailing zeros: 7.1000000000000005
 // reads "7.1%", 4 reads "4%".
@@ -57,9 +44,6 @@ function formatAllocation(stocksPct: number): string {
   return `${stocksPct}% stocks / ${100 - stocksPct}% bonds`;
 }
 
-const labelClass = "block text-sm font-medium text-fg-secondary mb-1";
-const controlClass =
-  "w-full border border-line rounded-lg px-3 py-2 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent-ring";
 const cardClass = "bg-surface rounded-2xl shadow-sm p-6";
 
 function EmptyState({ href, children }: { href: string; children: ReactNode }) {
@@ -69,67 +53,6 @@ function EmptyState({ href, children }: { href: string; children: ReactNode }) {
         {children}
       </Link>
     </div>
-  );
-}
-
-// The rate commits on submit, not on every keystroke: "2" on the way to "25" is
-// a valid rate, and committing it would swap this form for the results and
-// drop the focus before the second digit arrived.
-function TaxRatePrompt({ onSet }: { onSet: (pct: number) => void }) {
-  const [text, setText] = useState("");
-  // Set by a submit that could not be used; cleared as soon as the entry changes.
-  const [rejected, setRejected] = useState(false);
-
-  return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        const rate = parseTaxRate(text);
-        if (rate === null) setRejected(true);
-        else onSet(rate);
-      }}
-      className={`${cardClass} max-w-md space-y-3`}
-    >
-      <p className="text-sm text-fg-muted">
-        Your savings come from your Financial Profile income after tax, so the calculator needs a
-        tax rate to start from.
-      </p>
-      <div>
-        <label htmlFor="fire-tax-prompt" className={labelClass}>
-          Effective tax rate (%)
-        </label>
-        <div className="flex items-center gap-3">
-          <input
-            id="fire-tax-prompt"
-            type="number"
-            inputMode="decimal"
-            min={TAX_RATE_MIN}
-            max={TAX_RATE_MAX}
-            step="any"
-            value={text}
-            aria-invalid={rejected ? true : undefined}
-            onChange={(e) => {
-              setText(e.target.value);
-              setRejected(false);
-            }}
-            className={controlClass}
-          />
-          <button
-            type="submit"
-            className="shrink-0 bg-accent-solid text-on-solid rounded-lg py-2 px-4 text-sm font-medium hover:bg-accent-solid-hover transition-colors"
-          >
-            Calculate
-          </button>
-        </div>
-        <p className="text-xs text-fg-faint mt-1.5">We couldn&apos;t estimate this from your transactions.</p>
-        {rejected && (
-          <p className="text-xs text-danger-muted mt-1.5">
-            Enter a rate from {TAX_RATE_MIN} to {TAX_RATE_MAX}.
-          </p>
-        )}
-      </div>
-    </form>
   );
 }
 
@@ -439,6 +362,8 @@ function FireCalculator({ inputs }: { inputs: FireInputs }) {
   if (!hasTaxRate(levers)) {
     return (
       <TaxRatePrompt
+        inputId="fire-tax-prompt"
+        intro="Your savings come from your Financial Profile income after tax, so the calculator needs a tax rate to start from."
         onSet={(pct) => {
           setDefaults((prev) => ({ ...prev, effectiveTaxRatePct: pct }));
           setLevers((prev) => ({ ...prev, effectiveTaxRatePct: pct }));

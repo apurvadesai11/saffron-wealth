@@ -90,9 +90,29 @@ export function stockShare(levers: FireLevers): number {
   return levers.stockAllocationPct / 100;
 }
 
+/** Income left after tax, per year; the tax rate is a percent as typed. */
+export function afterTax(grossIncome: number, taxRatePct: number): number {
+  return grossIncome * (1 - taxRatePct / 100);
+}
+
+/**
+ * What goes into the portfolio in a year: after-tax income minus spending, plus
+ * the employer match (which never passes through the paycheck, so it is in
+ * neither). Shared with the net worth projection so the two pages cannot
+ * disagree about the same year (decision 0017).
+ */
+export function yearlyContribution(args: {
+  grossIncome: number;
+  taxRatePct: number;
+  spending: number;
+  employerMatch: number;
+}): number {
+  return afterTax(args.grossIncome, args.taxRatePct) - args.spending + args.employerMatch;
+}
+
 /** Profile income left after the tax-rate lever, per year. */
 export function afterTaxIncome(inputs: FireInputs, levers: ReadyLevers): number {
-  return inputs.grossIncome * (1 - levers.effectiveTaxRatePct / 100);
+  return afterTax(inputs.grossIncome, levers.effectiveTaxRatePct);
 }
 
 /**
@@ -117,7 +137,12 @@ export function spendingForSavingsRate(inputs: FireInputs, levers: ReadyLevers, 
  * so is in neither.
  */
 export function annualContribution(inputs: FireInputs, levers: ReadyLevers): number {
-  return afterTaxIncome(inputs, levers) - levers.annualSpending + inputs.employerMatch;
+  return yearlyContribution({
+    grossIncome: inputs.grossIncome,
+    taxRatePct: levers.effectiveTaxRatePct,
+    spending: levers.annualSpending,
+    employerMatch: inputs.employerMatch,
+  });
 }
 
 /** The portfolio that supports the spending at the withdrawal rate. */
@@ -175,7 +200,7 @@ function cleanGridValue(value: number): number {
 // Widens a range to hold each value, rounding outward to the next step so the
 // value itself is selectable. Null values (a savings rate that cannot be
 // computed) leave the range alone.
-function stretchToInclude(range: LeverRange, values: (number | null)[]): LeverRange {
+export function stretchToInclude(range: LeverRange, values: (number | null)[]): LeverRange {
   let { min, max } = range;
   for (const value of values) {
     if (value === null) continue;

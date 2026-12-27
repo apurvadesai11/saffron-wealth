@@ -22,6 +22,7 @@ import type {
   FinancialProfile,
   FirePageState,
   IncomeKind,
+  IncomeStream,
   InvestablePortfolio,
   MonthlyCpi,
   TakeHome,
@@ -190,6 +191,17 @@ export function deriveEffectiveTaxRatePct(
   return pct < DERIVED_TAX_MIN_PCT || pct > DERIVED_TAX_MAX_PCT ? null : pct;
 }
 
+/**
+ * Whether an income stream still counts. Rent tied to a property stops when the
+ * property is archived — a sold house pays no rent — while a hidden property is
+ * still owned, so its rent keeps counting, and so does rent tied to nothing.
+ * `archivedIds` are the ids of the user's archived accounts. Kept separate from
+ * buildFireInputs so the net worth projection applies the same rule.
+ */
+export function isRentalStreamCounted(stream: IncomeStream, archivedIds: ReadonlySet<string>): boolean {
+  return !(stream.kind === "rental" && stream.propertyAccountId !== null && archivedIds.has(stream.propertyAccountId));
+}
+
 // "YYYY-MM-DD" from local fields: the day the user is standing in, which is
 // not necessarily the UTC day toISOString() would report.
 function localDateString(date: Date): string {
@@ -199,8 +211,9 @@ function localDateString(date: Date): string {
 
 /**
  * Everything the FIRE page needs, or which of its two prerequisites is
- * missing. `accounts` are active; `archivedAccounts` are only consulted for the
- * type of an account a contribution target still points at.
+ * missing. `accounts` are active; `archivedAccounts` are consulted for the
+ * type of an account a contribution target still points at, and for which
+ * properties a rental stream has lost.
  */
 export function buildFireInputs(args: {
   profile: FinancialProfile | null;
@@ -220,10 +233,13 @@ export function buildFireInputs(args: {
   for (const a of archivedAccounts) accountTypes.set(a.id, a.type);
   for (const a of accounts) accountTypes.set(a.id, a.type);
 
+  const archivedIds = new Set(archivedAccounts.map((a) => a.id));
+  const streams = profile.incomeStreams.filter((s) => isRentalStreamCounted(s, archivedIds));
+
   const isPassive = (kind: IncomeKind) => PASSIVE_INCOME_KINDS.includes(kind);
-  const grossIncome = totalAnnualIncome(profile.incomeStreams.filter((s) => !isPassive(s.kind)));
-  const excludedPassiveIncome = totalAnnualIncome(profile.incomeStreams.filter((s) => isPassive(s.kind)));
-  const cashIncome = totalAnnualIncome(profile.incomeStreams.filter((s) => CASH_INCOME_KINDS.includes(s.kind)));
+  const grossIncome = totalAnnualIncome(streams.filter((s) => !isPassive(s.kind)));
+  const excludedPassiveIncome = totalAnnualIncome(streams.filter((s) => isPassive(s.kind)));
+  const cashIncome = totalAnnualIncome(streams.filter((s) => CASH_INCOME_KINDS.includes(s.kind)));
   const takeHome = computeTakeHome(transactions, asOf, spending.fromMonth);
   const payroll = payrollDeductions(profile, accountTypes);
 

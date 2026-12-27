@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
+import { prisma } from "../lib/prisma";
+import { createAccount } from "../lib/accounts";
 
 // The archive control is a two-step confirm now (item 14a): the row's control
 // opens the confirm, and "Yes, archive" commits it. Wording says archive
@@ -26,6 +28,36 @@ test.describe("Sidebar navigation", () => {
 
     const netWorthLink = page.getByRole("link", { name: /Net Worth/ });
     await expect(netWorthLink).toHaveAttribute("aria-current", "page");
+  });
+});
+
+test.describe("Property appreciation rate", () => {
+  let propertyId: string | undefined;
+
+  test.afterEach(async () => {
+    if (propertyId) await prisma.account.delete({ where: { id: propertyId } }).catch(() => {});
+    propertyId = undefined;
+  });
+
+  test("sets a rate on a property, and it is still there after a reload", async ({ page, authedUser }) => {
+    const name = `E2E Rental duplex ${Date.now()}`;
+    const property = await createAccount(authedUser.id, {
+      name, type: "property", institution: null, balance: 400000,
+    });
+    propertyId = property.id;
+
+    await page.goto("/net-worth");
+    await page.getByText(name).click();
+    let modal = page.getByRole("dialog");
+    await expect(modal.getByLabel("Appreciation rate (%/yr)")).toHaveValue("");
+    await modal.getByLabel("Appreciation rate (%/yr)").fill("3");
+    await modal.getByRole("button", { name: "Save Changes" }).click();
+    await expect(modal).not.toBeVisible();
+
+    await page.reload();
+    await page.getByText(name).click();
+    modal = page.getByRole("dialog");
+    await expect(modal.getByLabel("Appreciation rate (%/yr)")).toHaveValue("3");
   });
 });
 

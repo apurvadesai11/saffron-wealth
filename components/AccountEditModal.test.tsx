@@ -13,6 +13,7 @@ function account(overrides: Partial<Account> = {}): Account {
     balance: 10000,
     balanceAsOf: "2026-07-17T00:00:00.000Z",
     hiddenFromNetWorth: false,
+    appreciationRatePct: null,
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-17T00:00:00.000Z",
     ...overrides,
@@ -155,5 +156,95 @@ describe("AccountEditModal — dismissal", () => {
     render(<AccountEditModal onSave={vi.fn()} onClose={onClose} />);
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AccountEditModal — appreciation rate", () => {
+  const RATE_LABEL = "Appreciation rate (%/yr)";
+
+  it("shows the field, with its hint, for a property", () => {
+    render(
+      <AccountEditModal
+        account={account({ type: "property", name: "Rental duplex" })}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(RATE_LABEL)).toBeInTheDocument();
+    expect(
+      screen.getByText("Nominal, before inflation. Leave blank to hold its value in today's dollars."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not show the field for a cash account", () => {
+    render(
+      <AccountEditModal account={account({ type: "cash" })} onSave={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByLabelText(RATE_LABEL)).not.toBeInTheDocument();
+  });
+
+  it("appears when the type is switched to property, and goes when switched away", async () => {
+    render(<AccountEditModal onSave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByLabelText(RATE_LABEL)).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "property");
+    expect(screen.getByLabelText(RATE_LABEL)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "cash");
+    expect(screen.queryByLabelText(RATE_LABEL)).not.toBeInTheDocument();
+  });
+
+  it("prefills the stored rate", () => {
+    render(
+      <AccountEditModal
+        account={account({ type: "property", appreciationRatePct: 3 })}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(RATE_LABEL)).toHaveValue(3);
+  });
+
+  it("submits the rate it was given", async () => {
+    const onSave = vi.fn();
+    render(<AccountEditModal onSave={onSave} onClose={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Account name"), "Rental duplex");
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "property");
+    await userEvent.type(screen.getByLabelText("Balance"), "300000");
+    await userEvent.type(screen.getByLabelText(RATE_LABEL), "4");
+    await userEvent.click(screen.getByRole("button", { name: "Add Account" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "property", balance: 300000, appreciationRatePct: 4 }),
+    );
+  });
+
+  it("submits null when the field is left blank, so an existing rate can be cleared", async () => {
+    const onSave = vi.fn();
+    render(
+      <AccountEditModal
+        account={account({ type: "property", appreciationRatePct: 3 })}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+    await userEvent.clear(screen.getByLabelText(RATE_LABEL));
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ appreciationRatePct: null }));
+  });
+
+  it("does not send a rate for an account that is not a property", async () => {
+    const onSave = vi.fn();
+    render(<AccountEditModal account={account()} onSave={onSave} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty("appreciationRatePct");
+  });
+
+  it("rejects a rate outside the range and does not save", async () => {
+    const onSave = vi.fn();
+    render(
+      <AccountEditModal account={account({ type: "property" })} onSave={onSave} onClose={vi.fn()} />,
+    );
+    await userEvent.type(screen.getByLabelText(RATE_LABEL), "25");
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(screen.getByText(/between -10 and 20/)).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

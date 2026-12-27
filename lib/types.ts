@@ -1,3 +1,5 @@
+import type { NetWorthPoint } from './net-worth-history';
+
 // Budget period — v1 only exposes 'monthly' in the UI, but the data model
 // supports non-monthly periods so quarterly/semi-annual/annual budgets can be
 // added in a future release without a schema migration.
@@ -140,6 +142,11 @@ export interface Account {
   // Left out of every net-worth figure — the cards, the bucket totals, and the
   // chart's whole history — while staying listed in its bucket.
   hiddenFromNetWorth: boolean;
+  // Percent per year as typed (3 means 3%), nominal, for a `property` account
+  // only; null everywhere else and for a property whose owner hasn't set one.
+  // Null means "not set", which the net worth projection holds flat in real
+  // terms.
+  appreciationRatePct: number | null;
   createdAt: string;    // ISO
   updatedAt: string;    // ISO
 }
@@ -165,6 +172,9 @@ export interface AccountInput {
   type: AccountType;
   institution: string | null;
   balance: number;
+  // Property accounts only. Omitted and null both mean "not set" on create; on
+  // PATCH, null clears a stored rate.
+  appreciationRatePct?: number | null;
 }
 
 // PATCH allows any subset of the create fields (but never an empty patch).
@@ -218,6 +228,9 @@ export interface IncomeStream {
   label: string | null;
   annualAmount: number; // gross, before tax
   frequency: PayFrequency | null;
+  // A rental stream's property account, so the rent can stop when the property
+  // goes. Null for every other kind, and for rent not tied to a property.
+  propertyAccountId: string | null;
 }
 
 // The employer matches `matchPct`% of the user's contributions, up to
@@ -240,6 +253,17 @@ export interface ContributionAccountOption {
   id: string;
   name: string;
   type: AccountType;
+  archived: boolean;
+  eligible: boolean;
+}
+
+// A property account the rental-income editor can link a stream to. Built by
+// propertyAccountOptions(); `eligible` is false for an account named by a
+// saved link that has since been re-typed out of `property` — shown so the row
+// can be seen and fixed, never offered for a new link.
+export interface PropertyAccountOption {
+  id: string;
+  name: string;
   archived: boolean;
   eligible: boolean;
 }
@@ -384,3 +408,93 @@ export type FirePageState =
   | { state: 'ready'; inputs: FireInputs }
   | { state: 'no-profile' }
   | { state: 'no-spending' };
+
+// The net worth projection's levers, in percent as typed (5 means 5%).
+// `realReturnPct` is the Base scenario; Conservative and Optimistic sit
+// SCENARIO_SPREAD_PCT either side. There is no inflation lever: the profile's
+// rate converts nominal appreciation to real. `effectiveTaxRatePct` is null
+// when the transactions could not derive one and the user has not set it.
+// See lib/projection-levers.ts.
+export interface ProjectionLevers {
+  realReturnPct: number;
+  annualSpending: number;
+  effectiveTaxRatePct: number | null;
+  targetRetirementAge: number;
+}
+
+// A property the projection grows by its own rate. `appreciationRatePct` is
+// nominal and as stored (3 means 3%); null means the owner hasn't set one.
+export interface ProjectionProperty {
+  id: string;
+  name: string;
+  value: number;
+  appreciationRatePct: number | null;
+}
+
+// One rental income stream, as the assumptions panel lists it. `counted` is
+// false when the linked property has been archived, so the rent has stopped.
+export interface ProjectionRentalStream {
+  label: string | null;
+  annualAmount: number;
+  propertyName: string | null; // null when the stream is unlinked
+  counted: boolean;
+}
+
+// Everything the net worth projection page starts from. Dollars are today's;
+// `investable + Σ properties + otherNonInvestable` is the Net Worth card.
+export interface ProjectionInputs {
+  fire: FireInputs; // already excludes rent from archived properties
+  rentalIncome: number; // gross annual, counted rental streams only
+  rentalStreams: ProjectionRentalStream[];
+  properties: ProjectionProperty[]; // active, not hidden, type `property`
+  otherNonInvestable: number; // netWorth − investable − Σ property values
+  startYear: number; // asOf's local calendar year
+  actualSeries: NetWorthPoint[];
+}
+
+export type ProjectionPageState =
+  | { state: 'ready'; inputs: ProjectionInputs }
+  | { state: 'no-profile' }
+  | { state: 'no-spending' };
+
+// One projection run, in fractions and real dollars (lib/projection.ts). Index k
+// is the end of year k; index 0 is today. The engine knows nothing about
+// levers, percents or accounts: lib/projection-levers.ts converts into this.
+export interface ProjectionRunInput {
+  startInvestable: number;
+  realReturn: number;
+  // Per year before retirement; negative when the household overspends.
+  workingContribution: number;
+  // Per year from retirement on: counted rental after tax, minus spending.
+  retiredContribution: number;
+  // First year index with no earned income; 0 means already retired.
+  retirementIndex: number;
+  // Appreciation is a fraction and may be negative.
+  properties: { value: number; realAppreciation: number }[];
+  // Loans and anything else, held flat.
+  otherNonInvestable: number;
+  years: number;
+}
+
+export interface ProjectionPoint {
+  index: number;
+  // Below 0 only as carried debt: a negative start (card debt above cash and
+  // investments), at index 0 and while contributions are still paying it down.
+  // A year that spends more than it earns floors it at 0 instead.
+  investable: number;
+  realEstate: number;
+  otherNonInvestable: number;
+  // The sum of the three.
+  netWorth: number;
+}
+
+export interface ProjectionRun {
+  // Length years + 1.
+  points: ProjectionPoint[];
+  // First index where investable was floored to 0, i.e. where that year's
+  // spending was not fully met (a year with a negative contribution). An exact
+  // 0 that needed no flooring is not one.
+  runsOutAtIndex: number | null;
+  // The point with the highest net worth; the earliest one on a tie.
+  peak: ProjectionPoint;
+}

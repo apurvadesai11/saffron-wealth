@@ -23,3 +23,17 @@ export class InvalidCursorError extends Error {
     this.name = "InvalidCursorError";
   }
 }
+
+// Thrown by a query-layer function when a field is fine on its own but
+// contradicts state only the database can see (a rate sent for an account the
+// row says isn't a property). The body parser can't know that, so the route
+// catches this to produce the same 400 VALIDATION_FAILED field error it would
+// have produced had the parser known.
+export class InvalidFieldError extends Error {
+  field: string;
+  constructor(field: string, message: string) {
+    super(message);
+    this.name = "InvalidFieldError";
+    this.field = field;
+  }
+}
