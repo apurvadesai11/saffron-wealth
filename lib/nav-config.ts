@@ -46,6 +46,14 @@ const FireIcon = createElement(
   }),
 );
 
+const ProjectionsIcon = createElement(
+  "svg",
+  iconProps,
+  // trending-up line (where net worth is heading)
+  createElement("polyline", { points: "22 7 13.5 15.5 8.5 10.5 2 17" }),
+  createElement("polyline", { points: "16 7 22 7 22 13" }),
+);
+
 const NetWorthIcon = createElement(
   "svg",
   iconProps,
@@ -81,12 +89,15 @@ const ProfileIcon = createElement(
 
 // Adding a new feature surface? Add a NavItem to the section it belongs in.
 // The sidebar draws a divider between sections: the money pages first, then
-// the pages that configure them.
+// the pages that plan ahead from them, then the pages that configure them.
 export const NAV_SECTIONS: NavItem[][] = [
   [
     { href: "/net-worth",      label: "Net Worth",      icon: NetWorthIcon      },
     { href: "/monthly-review", label: "Monthly Review", icon: MonthlyReviewIcon },
     { href: "/transactions",   label: "Transactions",   icon: TransactionsIcon  },
+  ],
+  [
+    { href: "/projections",    label: "Projections",    icon: ProjectionsIcon   },
     { href: "/fire",           label: "FIRE",           icon: FireIcon          },
   ],
   [
